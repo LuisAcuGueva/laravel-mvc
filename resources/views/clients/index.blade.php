@@ -6,7 +6,9 @@
     <div class="card">
         <div class="actions toolbar">
             <h1>Clientes</h1>
-            <a class="btn" href="{{ route('clients.create') }}">Nuevo cliente</a>
+            @can('clients.create')
+                <a class="btn" href="{{ route('clients.create') }}">Nuevo cliente</a>
+            @endcan
         </div>
 
         @if ($clients->isEmpty())
@@ -30,7 +32,9 @@
                         <td>
                             <div class="actions">
                                 <a class="btn btn-secondary" href="{{ route('clients.show', $client) }}">Ver</a>
-                                <a class="btn" href="{{ route('clients.edit', $client) }}">Editar</a>
+                                @can('clients.update')
+                                    <a class="btn" href="{{ route('clients.edit', $client) }}">Editar</a>
+                                @endcan
                             </div>
                         </td>
                     </tr>

@@ -11,5 +11,9 @@ Route::post('/login', [AuthController::class, 'store'])->middleware('throttle:lo
 
 Route::middleware('jwt')->group(function () {
     Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
-    Route::resource('clients', ClientController::class);
+    Route::resource('clients', ClientController::class)
+        ->middlewareFor(['index', 'show'], 'permission:clients.view')
+        ->middlewareFor(['create', 'store'], 'permission:clients.create')
+        ->middlewareFor(['edit', 'update'], 'permission:clients.update')
+        ->middlewareFor('destroy', 'permission:clients.delete');
 });

@@ -15,12 +15,19 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        $this->call(RolesAndPermissionsSeeder::class);
+
+        // Datos de prueba: un administrador con contraseña conocida nunca debe llegar a producción.
+        if (app()->isProduction()) {
+            $this->command?->warn('Producción: no se crean usuarios ni clientes de prueba.');
+
+            return;
+        }
 
         User::factory()->create([
             'name' => 'Test User',
             'email' => 'test@example.com',
-        ]);
+        ])->assignRole('admin');
 
         $this->call(ClientSeeder::class);
     }

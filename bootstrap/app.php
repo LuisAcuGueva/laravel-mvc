@@ -10,7 +10,9 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Spatie\Permission\Middleware\PermissionMiddleware;
 use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -22,11 +24,13 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append([EnsureRequestId::class, SecurityHeaders::class]);
-        $middleware->alias(['jwt' => JwtAuthenticate::class]);
+        $middleware->alias(['jwt' => JwtAuthenticate::class, 'permission' => PermissionMiddleware::class]);
 
         // Autenticar antes de throttle y de buscar el modelo de la ruta: así el límite de la
         // API cuenta por usuario y un visitante no distingue si un registro existe.
         $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: JwtAuthenticate::class);
+        // El permiso se comprueba antes de buscar el registro: sin permiso es 403, exista o no.
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: PermissionMiddleware::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());

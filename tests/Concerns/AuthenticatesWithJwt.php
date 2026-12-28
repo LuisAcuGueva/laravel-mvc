@@ -5,13 +5,21 @@ namespace Tests\Concerns;
 use App\Models\User;
 use App\Services\Auth\TokenPair;
 use App\Services\Auth\TokenService;
+use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Http\Request;
 
 trait AuthenticatesWithJwt
 {
-    protected function signIn(?User $user = null): TokenPair
+    protected function signIn(?User $user = null, ?string $role = 'admin'): TokenPair
     {
-        $pair = app(TokenService::class)->startSession($user ?? User::factory()->create(), Request::create('/'));
+        $user ??= User::factory()->create();
+
+        if ($role !== null) {
+            $this->seed(RolesAndPermissionsSeeder::class);
+            $user->assignRole($role);
+        }
+
+        $pair = app(TokenService::class)->startSession($user, Request::create('/'));
         $this->useTokens($pair);
 
         return $pair;

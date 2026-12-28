@@ -13,6 +13,7 @@ use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -24,6 +25,7 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::defaultView('partials.pagination');
+        Password::defaults(fn () => Password::min(12)->mixedCase()->numbers());
 
         // La auditoría guarda 'client' y no App\Models\Client: sobrevive a un cambio de namespace.
         Relation::enforceMorphMap(['client' => Client::class, 'user' => User::class]);

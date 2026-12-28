@@ -21,15 +21,19 @@
         </dl>
 
         <div class="actions detail-actions">
-            <a class="btn" href="{{ route('clients.edit', $client) }}">Editar</a>
+            @can('clients.update')
+                <a class="btn" href="{{ route('clients.edit', $client) }}">Editar</a>
+            @endcan
             <a class="btn btn-secondary" href="{{ route('clients.index') }}">Volver</a>
 
-            <form method="POST" action="{{ route('clients.destroy', $client) }}"
-                  data-confirm="¿Eliminar este cliente?">
-                @csrf
-                @method('DELETE')
-                <button class="btn btn-danger" type="submit">Eliminar</button>
-            </form>
+            @can('clients.delete')
+                <form method="POST" action="{{ route('clients.destroy', $client) }}"
+                      data-confirm="¿Eliminar este cliente?">
+                    @csrf
+                    @method('DELETE')
+                    <button class="btn btn-danger" type="submit">Eliminar</button>
+                </form>
+            @endcan
         </div>
     </div>
 @endsection
