@@ -9,6 +9,7 @@ use App\Support\Audit\AuditContext;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
@@ -22,6 +23,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Paginator::defaultView('partials.pagination');
+
         // La auditoría guarda 'client' y no App\Models\Client: sobrevive a un cambio de namespace.
         Relation::enforceMorphMap(['client' => Client::class, 'user' => User::class]);
 

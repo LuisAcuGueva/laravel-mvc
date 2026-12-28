@@ -20,12 +20,12 @@
             <dd>{{ $client->created_at->format('d/m/Y H:i') }}</dd>
         </dl>
 
-        <div class="actions" style="margin-top: 1.5rem;">
+        <div class="actions detail-actions">
             <a class="btn" href="{{ route('clients.edit', $client) }}">Editar</a>
             <a class="btn btn-secondary" href="{{ route('clients.index') }}">Volver</a>
 
             <form method="POST" action="{{ route('clients.destroy', $client) }}"
-                  onsubmit="return confirm('¿Eliminar este cliente?');">
+                  data-confirm="¿Eliminar este cliente?">
                 @csrf
                 @method('DELETE')
                 <button class="btn btn-danger" type="submit">Eliminar</button>

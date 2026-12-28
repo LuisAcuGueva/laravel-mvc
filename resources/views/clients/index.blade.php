@@ -4,8 +4,8 @@
 
 @section('content')
     <div class="card">
-        <div class="actions" style="justify-content: space-between; margin-bottom: 1rem;">
-            <h1 style="margin: 0;">Clientes</h1>
+        <div class="actions toolbar">
+            <h1>Clientes</h1>
             <a class="btn" href="{{ route('clients.create') }}">Nuevo cliente</a>
         </div>
 
@@ -38,7 +38,7 @@
                 </tbody>
             </table>
 
-            <div class="pagination">{{ $clients->links() }}</div>
+            {{ $clients->links() }}
         @endif
     </div>
 @endsection
