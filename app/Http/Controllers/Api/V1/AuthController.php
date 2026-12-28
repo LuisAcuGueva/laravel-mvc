@@ -16,12 +16,7 @@ class AuthController extends Controller
     {
         $pair = $this->logins->login($request);
 
-        return response()->json(['data' => [
-            'access_token' => $pair->accessToken,
-            'refresh_token' => $pair->refreshToken,
-            'token_type' => 'Bearer',
-            'expires_in' => config('jwt.access_ttl'),
-        ]])->header('Cache-Control', 'no-store, private');
+        return response()->json(['data' => $pair->toArray()])->header('Cache-Control', 'no-store, private');
     }
 
     public function me(Request $request): JsonResponse

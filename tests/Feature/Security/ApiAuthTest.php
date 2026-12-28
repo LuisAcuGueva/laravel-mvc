@@ -74,7 +74,7 @@ class ApiAuthTest extends TestCase
     {
         $tokens = $this->login();
         $this->travel(16)->minutes();
-        $this->me($tokens['access_token'])->assertUnauthorized()->assertExactJson(['message' => 'No autenticado.']);
+        $this->me($tokens['access_token'])->assertUnauthorized()->assertJsonPath('message', 'No autenticado.')->assertJsonStructure(['message', 'request_id']);
     }
 
     public function test_api_ignores_web_cookies(): void

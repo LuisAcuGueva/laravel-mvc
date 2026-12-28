@@ -26,6 +26,8 @@ class PermissionsTest extends TestCase
         'GET account/password', 'PUT account/password', 'GET account/devices',
         'DELETE account/devices', 'DELETE account/devices/{session}',
         'POST api/v1/auth/login', 'GET api/v1/auth/me', 'POST api/v1/auth/logout',
+        'PUT api/v1/account/password', 'GET api/v1/account/devices',
+        'DELETE api/v1/account/devices', 'DELETE api/v1/account/devices/{session}',
     ];
 
     public function test_every_business_route_requires_authentication_and_permission(): void

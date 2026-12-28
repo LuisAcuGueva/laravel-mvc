@@ -7,6 +7,7 @@ use App\Models\AuthSession;
 use App\Models\User;
 use App\Services\Auth\TokenService;
 use App\Support\Audit\AuditContext;
+use App\Support\Http\ApiError;
 use App\Support\Security\SecurityLogger;
 use Closure;
 use Firebase\JWT\ExpiredException;
@@ -82,7 +83,9 @@ class JwtAuthenticate
         $response = $next($request);
         $response->headers->set('Cache-Control', 'no-store, private');
 
-        if ($newPair !== null && $api) {
+        // Si la propia petición cerró la sesión (salir, cambiar la contraseña), el par renovado ya no
+        // vale: enviarlo haría que la app lo guardara encima del bueno.
+        if ($newPair !== null && $api && AuthSession::whereKey($session->id)->whereNull('revoked_at')->exists()) {
             $response->headers->set('X-New-Access-Token', $newPair->accessToken);
             $response->headers->set('X-New-Refresh-Token', $newPair->refreshToken);
         }
@@ -93,13 +96,13 @@ class JwtAuthenticate
     private function deny(Request $request, bool $api): Response
     {
         if ($api) {
-            return response()->json(['message' => 'No autenticado.'], 401);
+            return response()->json(ApiError::payload(401), 401);
         }
 
         $this->tokens->forgetCookies();
 
         return $request->expectsJson()
-            ? response()->json(['message' => 'No autenticado.'], 401)
+            ? response()->json(ApiError::payload(401), 401)
             : redirect()->guest(route('login'));
     }
 }

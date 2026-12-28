@@ -2,6 +2,7 @@
 
 namespace App\Services\Auth;
 
+use App\Models\AuthSession;
 use App\Models\User;
 use App\Support\Audit\AuditContext;
 use App\Support\Security\SecurityLogger;
@@ -32,8 +33,28 @@ class AccountService
         return $pair;
     }
 
+    /** Una sesión ajena o inexistente responde 404: se busca solo entre las propias. */
+    public function closeSession(User $user, string $sessionId, Request $request): AuthSession
+    {
+        $session = AuthSession::where('user_id', $user->id)->findOrFail($sessionId);
+
+        $this->tokens->revokeSession($session, 'closed_by_user');
+        $this->record($user, $request, ['session' => $session->id]);
+
+        return $session;
+    }
+
+    public function closeOtherSessions(User $user, string $currentId, Request $request): void
+    {
+        $count = $this->tokens->revokeAllSessions($user, 'closed_by_user', $currentId);
+
+        if ($count > 0) {
+            $this->record($user, $request, ['cantidad' => $count]);
+        }
+    }
+
     /** @param array<string, mixed> $context */
-    public function recordRevokedSessions(User $user, Request $request, array $context): void
+    private function record(User $user, Request $request, array $context): void
     {
         activity('auth')->performedOn($user)->causedBy($user)->withProperties(['attributes' => $context])
             ->event('sessions_revoked')->log('sessions_revoked');

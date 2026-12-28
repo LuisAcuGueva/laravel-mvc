@@ -1,0 +1,2460 @@
+{
+    "openapi": "3.1.0",
+    "info": {
+        "title": "API ipdnsac",
+        "version": "1.0.0",
+        "description": "Ver contrato-movil.md. Los cambios incompatibles van en /api/v2."
+    },
+    "servers": [
+        {
+            "url": "/api/v1",
+            "description": "La misma dirección del sistema."
+        }
+    ],
+    "security": [
+        {
+            "bearer": [],
+            "refresh": []
+        }
+    ],
+    "paths": {
+        "/auth/login": {
+            "post": {
+                "summary": "Iniciar sesión",
+                "responses": {
+                    "200": {
+                        "description": "Par de tokens.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Tokens"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos no válidos.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/Login"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/me": {
+            "get": {
+                "summary": "Usuario actual",
+                "responses": {
+                    "200": {
+                        "description": "Usuario.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/User"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/auth/logout": {
+            "post": {
+                "summary": "Cerrar esta sesión",
+                "responses": {
+                    "204": {
+                        "description": "Sesión cerrada.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/account/password": {
+            "put": {
+                "summary": "Cambiar contraseña",
+                "responses": {
+                    "200": {
+                        "description": "Par nuevo. Los tokens anteriores dejan de valer. 5 intentos por minuto.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Tokens"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos no válidos.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordChange"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/account/devices": {
+            "get": {
+                "summary": "Mis dispositivos",
+                "responses": {
+                    "200": {
+                        "description": "Sesiones activas.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Device"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "summary": "Cerrar las demás sesiones",
+                "responses": {
+                    "204": {
+                        "description": "Cerradas.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/account/devices/{session}": {
+            "parameters": [
+                {
+                    "name": "session",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "string",
+                        "format": "uuid"
+                    }
+                }
+            ],
+            "delete": {
+                "summary": "Cerrar una sesión propia",
+                "responses": {
+                    "204": {
+                        "description": "Cerrada.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No encontrado.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/clients": {
+            "get": {
+                "summary": "Listar clientes (10 por página). Permiso clients.view",
+                "responses": {
+                    "200": {
+                        "description": "Página de clientes.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/Client"
+                                            }
+                                        },
+                                        "links": {
+                                            "type": "object"
+                                        },
+                                        "meta": {
+                                            "type": "object",
+                                            "properties": {
+                                                "current_page": {
+                                                    "type": "integer"
+                                                },
+                                                "last_page": {
+                                                    "type": "integer"
+                                                },
+                                                "per_page": {
+                                                    "type": "integer"
+                                                },
+                                                "total": {
+                                                    "type": "integer"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Sin permiso.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "parameters": [
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ]
+            },
+            "post": {
+                "summary": "Crear cliente. Permiso clients.create",
+                "responses": {
+                    "201": {
+                        "description": "Creado.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Client"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Sin permiso.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos no válidos.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ClientInput"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/clients/{client}": {
+            "parameters": [
+                {
+                    "name": "client",
+                    "in": "path",
+                    "required": true,
+                    "schema": {
+                        "type": "integer"
+                    }
+                }
+            ],
+            "get": {
+                "summary": "Ver cliente. Permiso clients.view",
+                "responses": {
+                    "200": {
+                        "description": "Cliente.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Client"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Sin permiso.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No encontrado.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "summary": "Actualizar cliente. Permiso clients.update",
+                "responses": {
+                    "200": {
+                        "description": "Actualizado.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Client"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Sin permiso.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No encontrado.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos no válidos.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ClientInput"
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "summary": "Igual que PUT: name y email son obligatorios. Permiso clients.update",
+                "responses": {
+                    "200": {
+                        "description": "Actualizado.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/Client"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Sin permiso.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No encontrado.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Datos no válidos.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationError"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ClientInput"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "summary": "Eliminar cliente. Permiso clients.delete",
+                "responses": {
+                    "204": {
+                        "description": "Eliminado.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado: borrar tokens y pedir login.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Sin permiso.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No encontrado.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones; ver Retry-After.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error interno.",
+                        "headers": {
+                            "X-New-Access-Token": {
+                                "description": "Solo si hubo renovación. Puede venir también en respuestas de error.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-New-Refresh-Token": {
+                                "description": "Llega junto con X-New-Access-Token.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            },
+                            "X-Request-Id": {
+                                "description": "Identificador de la petición.",
+                                "schema": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "securitySchemes": {
+            "bearer": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT"
+            },
+            "refresh": {
+                "type": "apiKey",
+                "in": "header",
+                "name": "X-Refresh-Token"
+            }
+        },
+        "schemas": {
+            "Login": {
+                "type": "object",
+                "properties": {
+                    "email": {
+                        "type": "string",
+                        "format": "email"
+                    },
+                    "password": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "email",
+                    "password"
+                ]
+            },
+            "Tokens": {
+                "type": "object",
+                "properties": {
+                    "access_token": {
+                        "type": "string"
+                    },
+                    "refresh_token": {
+                        "type": "string"
+                    },
+                    "token_type": {
+                        "const": "Bearer"
+                    },
+                    "expires_in": {
+                        "type": "integer"
+                    }
+                }
+            },
+            "User": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    }
+                }
+            },
+            "PasswordChange": {
+                "type": "object",
+                "properties": {
+                    "current_password": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string",
+                        "minLength": 12,
+                        "maxLength": 72,
+                        "description": "Con mayúsculas, minúsculas y números."
+                    },
+                    "password_confirmation": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "current_password",
+                    "password",
+                    "password_confirmation"
+                ]
+            },
+            "Client": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": "string"
+                    },
+                    "phone": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "address": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "ClientInput": {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "maxLength": 255
+                    },
+                    "email": {
+                        "type": "string",
+                        "format": "email",
+                        "maxLength": 255
+                    },
+                    "phone": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 30
+                    },
+                    "address": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 255
+                    }
+                },
+                "required": [
+                    "name",
+                    "email"
+                ]
+            },
+            "Device": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "user_agent": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "ip_address": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "current": {
+                        "type": "boolean"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "last_used_at": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "Error": {
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    },
+                    "request_id": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "message",
+                    "request_id"
+                ]
+            },
+            "ValidationError": {
+                "type": "object",
+                "properties": {
+                    "message": {
+                        "type": "string"
+                    },
+                    "request_id": {
+                        "type": "string"
+                    },
+                    "errors": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                },
+                "required": [
+                    "message",
+                    "request_id",
+                    "errors"
+                ]
+            }
+        }
+    }
+}

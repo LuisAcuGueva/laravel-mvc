@@ -27,11 +27,7 @@ class DeviceController extends Controller
 
     public function destroy(Request $request, string $session): RedirectResponse
     {
-        // Se busca solo entre las propias: una sesión ajena responde igual que una inexistente.
-        $device = AuthSession::where('user_id', $request->user()->id)->findOrFail($session);
-
-        $this->tokens->revokeSession($device, 'closed_by_user');
-        $this->account->recordRevokedSessions($request->user(), $request, ['session' => $device->id]);
+        $device = $this->account->closeSession($request->user(), $session, $request);
 
         if ($device->is($request->attributes->get('auth_session'))) {
             $this->tokens->forgetCookies();
@@ -45,11 +41,7 @@ class DeviceController extends Controller
 
     public function destroyOthers(Request $request): RedirectResponse
     {
-        $count = $this->tokens->revokeAllSessions($request->user(), 'closed_by_user', $request->attributes->get('auth_session')->id);
-
-        if ($count > 0) {
-            $this->account->recordRevokedSessions($request->user(), $request, ['cantidad' => $count]);
-        }
+        $this->account->closeOtherSessions($request->user(), $request->attributes->get('auth_session')->id, $request);
 
         return redirect()->route('account.devices.index')->with('status', 'Se cerraron las demás sesiones.');
     }

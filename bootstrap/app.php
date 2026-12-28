@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureRequestId;
 use App\Http\Middleware\JwtAuthenticate;
 use App\Http\Middleware\SecurityHeaders;
+use App\Support\Http\ApiError;
 use App\Support\Security\SecurityLogger;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -49,20 +50,9 @@ return Application::configure(basePath: dirname(__DIR__))
                     ->with('status', 'La página había caducado. Revisa los datos y vuelve a enviarlos.');
             }
 
-            // Los mensajes del framework para estos estados vienen en inglés.
-            $message = match ($response->getStatusCode()) {
-                401 => 'No autenticado.',
-                403 => 'No tienes permiso para realizar esta acción.',
-                404 => 'No encontrado.',
-                405 => 'Método no permitido.',
-                429 => 'Demasiados intentos. Espera un momento.',
-                500 => config('app.debug') ? null : 'Ocurrió un error.',
-                503 => 'Servicio no disponible.',
-                default => null,
-            };
-
-            if ($message !== null && $response instanceof JsonResponse) {
-                $response->setData(['message' => $message]);
+            // Todos los errores JSON salen con la misma forma y sin detalles internos.
+            if ($response instanceof JsonResponse && $response->getStatusCode() >= 400) {
+                $response->setData(ApiError::payload($response->getStatusCode(), (array) $response->getData(true)));
             }
 
             return $response;
