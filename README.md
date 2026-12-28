@@ -145,7 +145,6 @@ GitHub Actions (`.github/workflows/ci.yml`) ejecuta lo mismo en cada cambio y ca
 
 ## Pendiente
 
-- Conectar con las tablas del sistema actual. Hay un primer intento con `tb_usuario` en la rama
-  `feature/conexion-tb-usuario`, anterior a las fases 4 a 7.
+- Conectar con las tablas del sistema actual, empezando por el login con `tb_usuario`.
 - Ajustar la matriz de roles y convertir en permisos las validaciones por id de usuario del sistema actual.
 - Gestión de usuarios (alta, roles, desactivación y recuperación de contraseña).
