@@ -1,0 +1,1606 @@
+diff --git a/app/Exceptions/RefreshRejected.php b/app/Exceptions/RefreshRejected.php
+new file mode 100644
+index 0000000..d1b5c65
+--- /dev/null
++++ b/app/Exceptions/RefreshRejected.php
+@@ -0,0 +1,8 @@
++<?php
++
++namespace App\Exceptions;
++
++use RuntimeException;
++
++/** El mensaje es un motivo estable para el log de seguridad; nunca se muestra al usuario. */
++class RefreshRejected extends RuntimeException {}
+diff --git a/app/Http/Controllers/Api/V1/AuthController.php b/app/Http/Controllers/Api/V1/AuthController.php
+new file mode 100644
+index 0000000..67fc65c
+--- /dev/null
++++ b/app/Http/Controllers/Api/V1/AuthController.php
+@@ -0,0 +1,38 @@
++<?php
++
++namespace App\Http\Controllers\Api\V1;
++
++use App\Http\Controllers\Controller;
++use App\Services\Auth\LoginService;
++use Illuminate\Http\JsonResponse;
++use Illuminate\Http\Request;
++use Illuminate\Http\Response;
++
++class AuthController extends Controller
++{
++    public function __construct(private readonly LoginService $logins) {}
++
++    public function login(Request $request): JsonResponse
++    {
++        $pair = $this->logins->login($request);
++
++        return response()->json(['data' => [
++            'access_token' => $pair->accessToken,
++            'refresh_token' => $pair->refreshToken,
++            'token_type' => 'Bearer',
++            'expires_in' => config('jwt.access_ttl'),
++        ]])->header('Cache-Control', 'no-store, private');
++    }
++
++    public function me(Request $request): JsonResponse
++    {
++        return response()->json(['data' => $request->user()->only(['id', 'name', 'email'])]);
++    }
++
++    public function logout(Request $request): Response
++    {
++        $this->logins->logout($request);
++
++        return response()->noContent();
++    }
++}
+diff --git a/app/Http/Controllers/AuthController.php b/app/Http/Controllers/AuthController.php
+new file mode 100644
+index 0000000..2351fdd
+--- /dev/null
++++ b/app/Http/Controllers/AuthController.php
+@@ -0,0 +1,40 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Services\Auth\LoginService;
++use App\Services\Auth\TokenService;
++use Illuminate\Contracts\View\View;
++use Illuminate\Http\RedirectResponse;
++use Illuminate\Http\Request;
++
++class AuthController extends Controller
++{
++    public function __construct(
++        private readonly LoginService $logins,
++        private readonly TokenService $tokens,
++    ) {}
++
++    public function create(): View
++    {
++        return view('auth.login');
++    }
++
++    public function store(Request $request): RedirectResponse
++    {
++        $this->tokens->queueCookies($this->logins->login($request));
++        $request->session()->regenerate(); // evita la fijación de sesión
++
++        return redirect()->intended(route('clients.index'));
++    }
++
++    public function destroy(Request $request): RedirectResponse
++    {
++        $this->logins->logout($request);
++        $this->tokens->forgetCookies();
++        $request->session()->invalidate();
++        $request->session()->regenerateToken();
++
++        return redirect()->route('login');
++    }
++}
+diff --git a/app/Http/Middleware/EnsureRequestId.php b/app/Http/Middleware/EnsureRequestId.php
+new file mode 100644
+index 0000000..9283690
+--- /dev/null
++++ b/app/Http/Middleware/EnsureRequestId.php
+@@ -0,0 +1,35 @@
++<?php
++
++namespace App\Http\Middleware;
++
++use App\Support\Audit\AuditContext;
++use Closure;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Log;
++use Illuminate\Support\Str;
++use Symfony\Component\HttpFoundation\Response;
++
++class EnsureRequestId
++{
++    public function handle(Request $request, Closure $next): Response
++    {
++        $id = (string) $request->header('X-Request-Id');
++
++        // \z y no $: `$` aceptaría un salto de línea final.
++        if (! preg_match('/\A[A-Za-z0-9-]{8,64}\z/', $id)) {
++            $id = (string) Str::uuid();
++            $request->headers->set('X-Request-Id', $id);
++        }
++
++        Log::withContext(['request_id' => $id]);
++
++        $context = app(AuditContext::class);
++        $context->requestId = $id;
++        $context->ipAddress = $request->ip();
++
++        $response = $next($request);
++        $response->headers->set('X-Request-Id', $id);
++
++        return $response;
++    }
++}
+diff --git a/app/Http/Middleware/JwtAuthenticate.php b/app/Http/Middleware/JwtAuthenticate.php
+new file mode 100644
+index 0000000..7e8d21a
+--- /dev/null
++++ b/app/Http/Middleware/JwtAuthenticate.php
+@@ -0,0 +1,105 @@
++<?php
++
++namespace App\Http\Middleware;
++
++use App\Exceptions\RefreshRejected;
++use App\Models\AuthSession;
++use App\Models\User;
++use App\Services\Auth\TokenService;
++use App\Support\Audit\AuditContext;
++use App\Support\Security\SecurityLogger;
++use Closure;
++use Firebase\JWT\ExpiredException;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Auth;
++use Symfony\Component\HttpFoundation\Response;
++use Throwable;
++
++/**
++ * `jwt`: web, tokens en cookies HttpOnly (exige el CSRF del grupo web).
++ * `jwt:api`: móvil y API, tokens en cabeceras; las cookies se ignoran.
++ */
++class JwtAuthenticate
++{
++    public function __construct(private readonly TokenService $tokens) {}
++
++    public function handle(Request $request, Closure $next, string $transport = 'web'): Response
++    {
++        $api = $transport === 'api';
++        $access = (string) ($api ? $request->bearerToken() : $request->cookie($this->tokens->cookieName('access_token')));
++        $refresh = (string) ($api ? $request->header('X-Refresh-Token') : $request->cookie($this->tokens->cookieName('refresh_token')));
++        $claims = null;
++        $newPair = null;
++
++        if ($access !== '') {
++            try {
++                $claims = $this->tokens->decode($access);
++            } catch (ExpiredException) {
++                // Caducado pero auténtico: se renueva más abajo.
++            } catch (Throwable) {
++                SecurityLogger::log('access_token_invalid', $request);
++
++                return $this->deny($request, $api);
++            }
++        }
++
++        if ($claims === null) {
++            if ($refresh === '') {
++                return $this->deny($request, $api);
++            }
++
++            try {
++                $newPair = $this->tokens->rotate($refresh, $request);
++            } catch (RefreshRejected $e) {
++                SecurityLogger::log('refresh_rejected', $request, ['reason' => $e->getMessage()]);
++
++                return $this->deny($request, $api);
++            }
++
++            $claims = $this->tokens->decode($newPair->accessToken);
++        }
++
++        // Se consulta en cada petición: cerrar una sesión corta el acceso al instante.
++        $session = AuthSession::with('user')->find($claims['sid'] ?? null);
++        $user = $session?->user;
++
++        if ($user === null
++            || ! $session->isActive()
++            || (string) $user->id !== ($claims['sub'] ?? null)
++            || $user->status !== User::STATUS_ACTIVE
++            || $user->token_version !== ($claims['tv'] ?? null)) {
++            return $this->deny($request, $api);
++        }
++
++        Auth::setUser($user);
++        $request->attributes->set('auth_session', $session);
++        app(AuditContext::class)->sessionId = $session->id;
++
++        if ($newPair !== null && ! $api) {
++            $this->tokens->queueCookies($newPair);
++        }
++
++        $response = $next($request);
++        $response->headers->set('Cache-Control', 'no-store, private');
++
++        if ($newPair !== null && $api) {
++            $response->headers->set('X-New-Access-Token', $newPair->accessToken);
++            $response->headers->set('X-New-Refresh-Token', $newPair->refreshToken);
++        }
++
++        return $response;
++    }
++
++    private function deny(Request $request, bool $api): Response
++    {
++        if ($api) {
++            return response()->json(['message' => 'No autenticado.'], 401);
++        }
++
++        $this->tokens->forgetCookies();
++
++        return $request->expectsJson()
++            ? response()->json(['message' => 'No autenticado.'], 401)
++            : redirect()->guest(route('login'));
++    }
++}
+diff --git a/app/Http/Middleware/SecurityHeaders.php b/app/Http/Middleware/SecurityHeaders.php
+new file mode 100644
+index 0000000..cda4652
+--- /dev/null
++++ b/app/Http/Middleware/SecurityHeaders.php
+@@ -0,0 +1,40 @@
++<?php
++
++namespace App\Http\Middleware;
++
++use Closure;
++use Illuminate\Http\Request;
++use Symfony\Component\HttpFoundation\Response;
++
++class SecurityHeaders
++{
++    public function handle(Request $request, Closure $next): Response
++    {
++        $response = $next($request);
++        $headers = $response->headers;
++
++        $headers->set('X-Content-Type-Options', 'nosniff');
++        $headers->set('X-Frame-Options', 'DENY');
++        $headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
++        $headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
++        $headers->set('Cross-Origin-Opener-Policy', 'same-origin');
++        $headers->set('Cross-Origin-Resource-Policy', 'same-origin');
++        $headers->set('X-Permitted-Cross-Domain-Policies', 'none');
++
++        // La página de error de depuración de Laravel usa estilos y scripts en línea.
++        $isDebugErrorPage = app()->isLocal() && config('app.debug') && $response->isServerError();
++
++        if (! $isDebugErrorPage) {
++            $headers->set('Content-Security-Policy', config('security.csp'));
++        }
++
++        if ($request->isSecure() && app()->isProduction()) {
++            $headers->set('Strict-Transport-Security', config('security.hsts'));
++        }
++
++        // La añade PHP, no Symfony: $headers->remove() no la quita.
++        header_remove('X-Powered-By');
++
++        return $response;
++    }
++}
+diff --git a/app/Models/Activity.php b/app/Models/Activity.php
+new file mode 100644
+index 0000000..02619a6
+--- /dev/null
++++ b/app/Models/Activity.php
+@@ -0,0 +1,23 @@
++<?php
++
++namespace App\Models;
++
++use App\Support\Audit\AuditContext;
++use LogicException;
++use Spatie\Activitylog\Models\Activity as SpatieActivity;
++
++class Activity extends SpatieActivity
++{
++    protected static function booted(): void
++    {
++        static::creating(function (Activity $activity): void {
++            $context = app(AuditContext::class);
++            $activity->session_id ??= $context->sessionId;
++            $activity->ip_address ??= $context->ipAddress;
++            $activity->request_id ??= $context->requestId;
++        });
++
++        static::updating(fn () => throw new LogicException('El registro de auditoría no se puede modificar.'));
++        static::deleting(fn () => throw new LogicException('El registro de auditoría no se puede eliminar.'));
++    }
++}
+diff --git a/app/Models/AuthSession.php b/app/Models/AuthSession.php
+new file mode 100644
+index 0000000..4824a4b
+--- /dev/null
++++ b/app/Models/AuthSession.php
+@@ -0,0 +1,37 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Concerns\HasUuids;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\BelongsTo;
++
++/** Un dispositivo con sesión iniciada. Su id no cambia al rotar los tokens. */
++class AuthSession extends Model
++{
++    use HasUuids;
++
++    protected $guarded = [];
++
++    protected function casts(): array
++    {
++        return [
++            'last_used_at' => 'datetime',
++            'expires_at' => 'datetime',
++            'absolute_expires_at' => 'datetime',
++            'revoked_at' => 'datetime',
++        ];
++    }
++
++    public function user(): BelongsTo
++    {
++        return $this->belongsTo(User::class);
++    }
++
++    public function isActive(): bool
++    {
++        return $this->revoked_at === null
++            && $this->expires_at->isFuture()
++            && $this->absolute_expires_at->isFuture();
++    }
++}
+diff --git a/app/Models/Client.php b/app/Models/Client.php
+index 8b271ef..a1c2d18 100644
+--- a/app/Models/Client.php
++++ b/app/Models/Client.php
+@@ -6,11 +6,22 @@
+ use Illuminate\Database\Eloquent\Factories\HasFactory;
+ use Illuminate\Database\Eloquent\Model;
+ use Illuminate\Database\Eloquent\SoftDeletes;
++use Spatie\Activitylog\LogOptions;
++use Spatie\Activitylog\Traits\LogsActivity;
+ 
+ class Client extends Model
+ {
+     /** @use HasFactory<ClientFactory> */
+-    use HasFactory, SoftDeletes;
++    use HasFactory, LogsActivity, SoftDeletes;
++
++    public function getActivitylogOptions(): LogOptions
++    {
++        return LogOptions::defaults()
++            ->useLogName('clients')
++            ->logFillable()
++            ->logOnlyDirty()
++            ->dontSubmitEmptyLogs();
++    }
+ 
+     /**
+      * The attributes that are mass assignable.
+diff --git a/app/Models/RefreshToken.php b/app/Models/RefreshToken.php
+new file mode 100644
+index 0000000..3e58942
+--- /dev/null
++++ b/app/Models/RefreshToken.php
+@@ -0,0 +1,26 @@
++<?php
++
++namespace App\Models;
++
++use Illuminate\Database\Eloquent\Concerns\HasUuids;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Database\Eloquent\Relations\BelongsTo;
++
++class RefreshToken extends Model
++{
++    use HasUuids;
++
++    protected $guarded = [];
++
++    protected $hidden = ['token_hash'];
++
++    protected function casts(): array
++    {
++        return ['expires_at' => 'datetime', 'used_at' => 'datetime'];
++    }
++
++    public function session(): BelongsTo
++    {
++        return $this->belongsTo(AuthSession::class, 'auth_session_id');
++    }
++}
+diff --git a/app/Models/User.php b/app/Models/User.php
+index 68f3a66..8a3e09a 100644
+--- a/app/Models/User.php
++++ b/app/Models/User.php
+@@ -13,6 +13,12 @@ class User extends Authenticatable
+     /** @use HasFactory<UserFactory> */
+     use HasFactory, Notifiable;
+ 
++    public const STATUS_ACTIVE = 'active';
++
++    public const STATUS_INACTIVE = 'inactive';
++
++    protected $attributes = ['status' => self::STATUS_ACTIVE, 'token_version' => 1];
++
+     /**
+      * The attributes that are mass assignable.
+      *
+@@ -44,6 +50,8 @@ protected function casts(): array
+         return [
+             'email_verified_at' => 'datetime',
+             'password' => 'hashed',
++            'token_version' => 'integer',
++            'last_login_at' => 'datetime',
+         ];
+     }
+ }
+diff --git a/app/Providers/AppServiceProvider.php b/app/Providers/AppServiceProvider.php
+index 452e6b6..ea5ba65 100644
+--- a/app/Providers/AppServiceProvider.php
++++ b/app/Providers/AppServiceProvider.php
+@@ -2,23 +2,44 @@
+ 
+ namespace App\Providers;
+ 
++use App\Models\Client;
++use App\Models\User;
++use App\Services\Auth\TokenService;
++use App\Support\Audit\AuditContext;
++use Illuminate\Cache\RateLimiting\Limit;
++use Illuminate\Database\Eloquent\Relations\Relation;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\RateLimiter;
+ use Illuminate\Support\ServiceProvider;
++use Illuminate\Support\Str;
+ 
+ class AppServiceProvider extends ServiceProvider
+ {
+-    /**
+-     * Register any application services.
+-     */
+     public function register(): void
+     {
+-        //
++        $this->app->scoped(AuditContext::class);
+     }
+ 
+-    /**
+-     * Bootstrap any application services.
+-     */
+     public function boot(): void
+     {
+-        //
++        // La auditoría guarda 'client' y no App\Models\Client: sobrevive a un cambio de namespace.
++        Relation::enforceMorphMap(['client' => Client::class, 'user' => User::class]);
++
++        RateLimiter::for('login', function (Request $request): array {
++            $email = Str::lower(trim($request->string('email')->toString()));
++
++            return [
++                Limit::perMinute(5)->by("login:both:{$email}|{$request->ip()}"),
++                Limit::perHour(15)->by("login:email:{$email}"),
++                Limit::perMinute(30)->by("login:ip:{$request->ip()}"),
++            ];
++        });
++
++        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: $request->ip()));
++
++        // Falla al desplegar y no en el primer login. En consola no: rompería composer install.
++        if ($this->app->isProduction() && ! $this->app->runningInConsole()) {
++            $this->app->make(TokenService::class);
++        }
+     }
+ }
+diff --git a/app/Services/Auth/LoginService.php b/app/Services/Auth/LoginService.php
+new file mode 100644
+index 0000000..03c130c
+--- /dev/null
++++ b/app/Services/Auth/LoginService.php
+@@ -0,0 +1,56 @@
++<?php
++
++namespace App\Services\Auth;
++
++use App\Models\User;
++use App\Support\Audit\AuditContext;
++use App\Support\Security\SecurityLogger;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Auth;
++use Illuminate\Support\Facades\Hash;
++use Illuminate\Support\Str;
++use Illuminate\Validation\ValidationException;
++
++/** Inicio y cierre de sesión comunes a la web (cookies) y a la API (cabeceras). */
++class LoginService
++{
++    private static ?string $dummyHash = null;
++
++    public function __construct(private readonly TokenService $tokens) {}
++
++    public function login(Request $request): TokenPair
++    {
++        $data = $request->validate([
++            'email' => ['required', 'string', 'email', 'max:255'],
++            'password' => ['required', 'string', 'max:255'],
++        ]);
++
++        $user = User::where('email', $data['email'])->first();
++
++        // Siempre se comprueba un hash: el tiempo de respuesta no revela si el email existe.
++        $hash = $user->password ?? (self::$dummyHash ??= Hash::make(Str::random(32)));
++        $valid = Hash::check($data['password'], $hash);
++
++        if ($user === null || ! $valid || $user->status !== User::STATUS_ACTIVE) {
++            SecurityLogger::log('login_failed', $request, ['email' => SecurityLogger::maskEmail($data['email'])]);
++
++            throw ValidationException::withMessages(['email' => 'Credenciales incorrectas.']);
++        }
++
++        $pair = $this->tokens->startSession($user, $request);
++
++        Auth::setUser($user);
++        app(AuditContext::class)->sessionId = $pair->sessionId;
++        $user->forceFill(['last_login_at' => now()])->saveQuietly();
++        activity('auth')->causedBy($user)->event('login')->log('login');
++        SecurityLogger::log('login_succeeded', $request);
++
++        return $pair;
++    }
++
++    public function logout(Request $request): void
++    {
++        $this->tokens->revokeSession($request->attributes->get('auth_session'), 'logout');
++        activity('auth')->causedBy($request->user())->event('logout')->log('logout');
++    }
++}
+diff --git a/app/Services/Auth/TokenPair.php b/app/Services/Auth/TokenPair.php
+new file mode 100644
+index 0000000..f39968d
+--- /dev/null
++++ b/app/Services/Auth/TokenPair.php
+@@ -0,0 +1,13 @@
++<?php
++
++namespace App\Services\Auth;
++
++final readonly class TokenPair
++{
++    public function __construct(
++        public string $accessToken,
++        public string $refreshToken,
++        public string $sessionId,
++        public int $refreshExpiresAt,
++    ) {}
++}
+diff --git a/app/Services/Auth/TokenService.php b/app/Services/Auth/TokenService.php
+new file mode 100644
+index 0000000..11f2139
+--- /dev/null
++++ b/app/Services/Auth/TokenService.php
+@@ -0,0 +1,214 @@
++<?php
++
++namespace App\Services\Auth;
++
++use App\Exceptions\RefreshRejected;
++use App\Models\AuthSession;
++use App\Models\RefreshToken;
++use App\Models\User;
++use Firebase\JWT\JWT;
++use Firebase\JWT\Key;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Cache;
++use Illuminate\Support\Facades\Cookie;
++use Illuminate\Support\Facades\Crypt;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Str;
++use RuntimeException;
++use UnexpectedValueException;
++
++class TokenService
++{
++    private const ALGORITHM = 'HS256';
++
++    private string $secret;
++
++    public function __construct()
++    {
++        $this->secret = (string) config('jwt.secret');
++
++        if (strlen($this->secret) < 32) {
++            throw new RuntimeException('JWT_SECRET falta o mide menos de 32 bytes. Genéralo con: openssl rand -base64 48');
++        }
++    }
++
++    public function startSession(User $user, Request $request): TokenPair
++    {
++        return DB::transaction(function () use ($user, $request): TokenPair {
++            $absolute = now()->addSeconds(config('jwt.absolute_ttl'));
++
++            $session = AuthSession::create([
++                'user_id' => $user->id,
++                'ip_address' => $request->ip(),
++                'user_agent' => Str::limit((string) $request->userAgent(), 497),
++                'last_used_at' => now(),
++                'expires_at' => now()->addSeconds(config('jwt.refresh_ttl'))->min($absolute),
++                'absolute_expires_at' => $absolute,
++            ]);
++
++            return $this->issuePair($user, $session);
++        });
++    }
++
++    /**
++     * Cambia un refresh token por un par nuevo. Cada refresh token sirve una sola vez.
++     *
++     * @throws RefreshRejected
++     */
++    public function rotate(string $plainToken, Request $request): TokenPair
++    {
++        $hash = hash('sha256', $plainToken);
++
++        return Cache::lock("jwt:rotate:{$hash}", 10)->block(5, function () use ($hash, $request): TokenPair {
++            $stored = RefreshToken::with('session.user')->where('token_hash', $hash)->first();
++
++            if ($stored === null) {
++                throw new RefreshRejected('not_found');
++            }
++
++            $session = $stored->session;
++
++            if (! $session->isActive() || $stored->expires_at->isPast()) {
++                throw new RefreshRejected('session_inactive');
++            }
++
++            if ($session->user->status !== User::STATUS_ACTIVE) {
++                throw new RefreshRejected('user_inactive');
++            }
++
++            if ($stored->used_at !== null) {
++                return $this->resolveUsedToken($stored, $hash);
++            }
++
++            $pair = DB::transaction(function () use ($stored, $session, $request): TokenPair {
++                // Marcado condicional: aunque el lock de caché fallara, solo una petición gana.
++                $claimed = RefreshToken::whereKey($stored->id)->whereNull('used_at')->update(['used_at' => now()]);
++
++                if ($claimed !== 1) {
++                    throw new RefreshRejected('concurrent_use');
++                }
++
++                $session->update([
++                    'ip_address' => $request->ip(),
++                    'user_agent' => Str::limit((string) $request->userAgent(), 497),
++                    'last_used_at' => now(),
++                    'expires_at' => now()->addSeconds(config('jwt.refresh_ttl'))->min($session->absolute_expires_at),
++                ]);
++
++                return $this->issuePair($session->user, $session);
++            });
++
++            // Después del commit y cifrado: la caché vive en la base de datos.
++            Cache::put("jwt:rotated:{$hash}", Crypt::encrypt((array) $pair), config('jwt.grace_seconds'));
++
++            return $pair;
++        });
++    }
++
++    /** @return array<string, mixed> */
++    public function decode(string $accessToken): array
++    {
++        JWT::$timestamp = now()->getTimestamp();
++
++        $claims = (array) JWT::decode($accessToken, new Key($this->secret, self::ALGORITHM));
++
++        // firebase/php-jwt no comprueba iss ni aud por su cuenta.
++        if (($claims['iss'] ?? null) !== config('jwt.issuer') || ($claims['aud'] ?? null) !== config('jwt.audience')) {
++            throw new UnexpectedValueException('iss o aud no válidos.');
++        }
++
++        return $claims;
++    }
++
++    public function revokeSession(AuthSession $session, string $reason): void
++    {
++        AuthSession::whereKey($session->id)
++            ->whereNull('revoked_at')
++            ->update(['revoked_at' => now(), 'revoked_reason' => $reason]);
++    }
++
++    public function revokeAllSessions(User $user, string $reason, ?string $exceptId = null): int
++    {
++        return AuthSession::where('user_id', $user->id)
++            ->whereNull('revoked_at')
++            ->when($exceptId, fn ($query) => $query->whereKeyNot($exceptId))
++            ->update(['revoked_at' => now(), 'revoked_reason' => $reason]);
++    }
++
++    public function queueCookies(TokenPair $pair): void
++    {
++        $refreshMinutes = max(1, (int) ceil(($pair->refreshExpiresAt - now()->getTimestamp()) / 60));
++        $accessMinutes = max(1, (int) ceil(config('jwt.access_ttl') / 60));
++
++        Cookie::queue($this->cookie('access_token', $pair->accessToken, $accessMinutes));
++        Cookie::queue($this->cookie('refresh_token', $pair->refreshToken, $refreshMinutes));
++    }
++
++    public function forgetCookies(): void
++    {
++        Cookie::queue($this->cookie('access_token', '', -2628000));
++        Cookie::queue($this->cookie('refresh_token', '', -2628000));
++    }
++
++    /** `__Host-` obliga al navegador a exigir Secure, Path=/ y ningún Domain. */
++    public function cookieName(string $name): string
++    {
++        return $this->secureCookies() ? "__Host-{$name}" : $name;
++    }
++
++    private function cookie(string $name, string $value, int $minutes): \Symfony\Component\HttpFoundation\Cookie
++    {
++        return cookie($this->cookieName($name), $value, $minutes, '/', null, $this->secureCookies(), true, false, 'lax');
++    }
++
++    private function secureCookies(): bool
++    {
++        return (bool) (config('session.secure') ?? app()->isProduction());
++    }
++
++    private function resolveUsedToken(RefreshToken $stored, string $hash): TokenPair
++    {
++        if ($stored->used_at->copy()->addSeconds(config('jwt.grace_seconds'))->isFuture()) {
++            $cached = Cache::get("jwt:rotated:{$hash}");
++
++            if ($cached !== null) {
++                return new TokenPair(...Crypt::decrypt($cached));
++            }
++
++            throw new RefreshRejected('grace_pair_missing');
++        }
++
++        // Un token ya usado reaparece fuera del margen: posible robo. Cae la sesión entera.
++        // Va fuera de cualquier transacción para que la excepción no revierta la revocación.
++        $this->revokeSession($stored->session, 'refresh_reuse');
++
++        throw new RefreshRejected('reuse_detected');
++    }
++
++    private function issuePair(User $user, AuthSession $session): TokenPair
++    {
++        $now = now()->getTimestamp();
++        $refreshToken = bin2hex(random_bytes(32));
++
++        RefreshToken::create([
++            'auth_session_id' => $session->id,
++            'token_hash' => hash('sha256', $refreshToken),
++            'expires_at' => $session->expires_at,
++        ]);
++
++        // Sin email, nombre ni permisos: el JWT solo identifica; se autoriza contra la BD.
++        $accessToken = JWT::encode([
++            'iss' => config('jwt.issuer'),
++            'aud' => config('jwt.audience'),
++            'iat' => $now,
++            'nbf' => $now,
++            'exp' => $now + config('jwt.access_ttl'),
++            'sub' => (string) $user->id,
++            'sid' => $session->id,
++            'tv' => (int) $user->token_version,
++            'jti' => (string) Str::uuid(),
++        ], $this->secret, self::ALGORITHM);
++
++        return new TokenPair($accessToken, $refreshToken, $session->id, $session->expires_at->getTimestamp());
++    }
++}
+diff --git a/app/Support/Audit/AuditContext.php b/app/Support/Audit/AuditContext.php
+new file mode 100644
+index 0000000..1b46510
+--- /dev/null
++++ b/app/Support/Audit/AuditContext.php
+@@ -0,0 +1,13 @@
++<?php
++
++namespace App\Support\Audit;
++
++/** Datos de la petición que se copian a cada registro de auditoría. Se registra como `scoped`. */
++class AuditContext
++{
++    public ?string $sessionId = null;
++
++    public ?string $ipAddress = null;
++
++    public ?string $requestId = null;
++}
+diff --git a/app/Support/Security/SecurityLogger.php b/app/Support/Security/SecurityLogger.php
+new file mode 100644
+index 0000000..1f0b86f
+--- /dev/null
++++ b/app/Support/Security/SecurityLogger.php
+@@ -0,0 +1,37 @@
++<?php
++
++namespace App\Support\Security;
++
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Log;
++use Illuminate\Support\Str;
++
++final class SecurityLogger
++{
++    private const FORBIDDEN = ['password', 'current_password', 'password_confirmation', 'token', 'access_token', 'refresh_token', 'authorization', 'x-refresh-token', 'cookie', '_token'];
++
++    /** @param array<string, scalar|null> $context */
++    public static function log(string $event, Request $request, array $context = []): void
++    {
++        $data = array_diff_key($context, array_flip(self::FORBIDDEN)) + [
++            'request_id' => $request->header('X-Request-Id'),
++            'ip' => $request->ip(),
++            'user_id' => $request->user()?->getAuthIdentifier(),
++            'user_agent' => $request->userAgent(),
++        ];
++
++        Log::channel('security')->info($event, array_map(self::clean(...), $data));
++    }
++
++    public static function maskEmail(string $email): string
++    {
++        [$local, $domain] = array_pad(explode('@', $email, 2), 2, '');
++
++        return Str::substr($local, 0, 2).'***@'.$domain;
++    }
++
++    private static function clean(mixed $value): mixed
++    {
++        return is_string($value) ? Str::limit((string) preg_replace('/[\x00-\x1F\x7F]+/', ' ', $value), 200) : $value;
++    }
++}
+diff --git a/bootstrap/app.php b/bootstrap/app.php
+index c183276..875ade6 100644
+--- a/bootstrap/app.php
++++ b/bootstrap/app.php
+@@ -1,18 +1,49 @@
+ <?php
+ 
++use App\Http\Middleware\EnsureRequestId;
++use App\Http\Middleware\JwtAuthenticate;
++use App\Http\Middleware\SecurityHeaders;
++use App\Support\Security\SecurityLogger;
+ use Illuminate\Foundation\Application;
+ use Illuminate\Foundation\Configuration\Exceptions;
+ use Illuminate\Foundation\Configuration\Middleware;
++use Illuminate\Http\Exceptions\ThrottleRequestsException;
++use Illuminate\Http\Request;
++use Illuminate\Routing\Middleware\SubstituteBindings;
++use Symfony\Component\HttpFoundation\Response;
+ 
+ return Application::configure(basePath: dirname(__DIR__))
+     ->withRouting(
+         web: __DIR__.'/../routes/web.php',
++        api: __DIR__.'/../routes/api.php',
+         commands: __DIR__.'/../routes/console.php',
+         health: '/up',
+     )
+     ->withMiddleware(function (Middleware $middleware): void {
+-        //
++        $middleware->append([EnsureRequestId::class, SecurityHeaders::class]);
++        $middleware->alias(['jwt' => JwtAuthenticate::class]);
++
++        // Autenticar antes de buscar el modelo de la ruta: si no, un visitante distingue
++        // un cliente que existe (redirección a login) de uno que no (404).
++        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: JwtAuthenticate::class);
+     })
+     ->withExceptions(function (Exceptions $exceptions): void {
+-        //
++        $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
++
++        $exceptions->render(function (ThrottleRequestsException $e, Request $request) {
++            SecurityLogger::log('rate_limited', $request, ['path' => $request->path()]);
++
++            return null; // sigue el render normal (429)
++        });
++
++        // La sesión HTTP (CSRF) caduca antes que el refresh token: no perder el formulario.
++        $exceptions->respond(function (Response $response, Throwable $e, Request $request) {
++            if ($response->getStatusCode() === 419 && ! $request->expectsJson()) {
++                return back()
++                    ->withInput($request->except(['_token', 'password', 'password_confirmation', 'current_password']))
++                    ->with('status', 'La página había caducado. Revisa los datos y vuelve a enviarlos.');
++            }
++
++            return $response;
++        });
+     })->create();
+diff --git a/config/activitylog.php b/config/activitylog.php
+new file mode 100644
+index 0000000..153003a
+--- /dev/null
++++ b/config/activitylog.php
+@@ -0,0 +1,54 @@
++<?php
++
++use App\Models\Activity;
++
++return [
++
++    /*
++     * If set to false, no activities will be saved to the database.
++     */
++    'enabled' => env('ACTIVITY_LOGGER_ENABLED', true),
++
++    /*
++     * When the clean-command is executed, all recording activities older than
++     * the number of days specified here will be deleted.
++     */
++    'delete_records_older_than_days' => 365,
++
++    /*
++     * If no log name is passed to the activity() helper
++     * we use this default log name.
++     */
++    'default_log_name' => 'default',
++
++    /*
++     * You can specify an auth driver here that gets user models.
++     * If this is null we'll use the current Laravel auth driver.
++     */
++    'default_auth_driver' => null,
++
++    /*
++     * If set to true, the subject returns soft deleted models.
++     */
++    'subject_returns_soft_deleted_models' => true,
++
++    /*
++     * This model will be used to log activity.
++     * It should implement the Spatie\Activitylog\Contracts\Activity interface
++     * and extend Illuminate\Database\Eloquent\Model.
++     */
++    'activity_model' => Activity::class,
++
++    /*
++     * This is the name of the table that will be created by the migration and
++     * used by the Activity model shipped with this package.
++     */
++    'table_name' => env('ACTIVITY_LOGGER_TABLE_NAME', 'activity_log'),
++
++    /*
++     * This is the database connection that will be used by the migration and
++     * the Activity model shipped with this package. In case it's not set
++     * Laravel's database.default will be used instead.
++     */
++    'database_connection' => env('ACTIVITY_LOGGER_DB_CONNECTION'),
++];
+diff --git a/config/jwt.php b/config/jwt.php
+new file mode 100644
+index 0000000..094be3d
+--- /dev/null
++++ b/config/jwt.php
+@@ -0,0 +1,12 @@
++<?php
++
++return [
++    // Sin valor por defecto a propósito: TokenService falla si falta o mide menos de 32 bytes.
++    'secret' => env('JWT_SECRET'),
++    'issuer' => env('JWT_ISSUER', env('APP_URL', 'http://localhost')),
++    'audience' => env('JWT_AUDIENCE', env('APP_URL', 'http://localhost')),
++    'access_ttl' => (int) env('JWT_ACCESS_TTL', 900),              // 15 minutos
++    'refresh_ttl' => (int) env('JWT_REFRESH_TTL', 604800),         // 7 días de inactividad
++    'absolute_ttl' => (int) env('JWT_ABSOLUTE_TTL', 2592000),      // 30 días, aunque haya actividad
++    'grace_seconds' => (int) env('JWT_GRACE_SECONDS', 20),         // peticiones y pestañas simultáneas
++];
+diff --git a/config/logging.php b/config/logging.php
+index b09cb25..52be6bf 100644
+--- a/config/logging.php
++++ b/config/logging.php
+@@ -1,5 +1,6 @@
+ <?php
+ 
++use Monolog\Formatter\JsonFormatter;
+ use Monolog\Handler\NullHandler;
+ use Monolog\Handler\StreamHandler;
+ use Monolog\Handler\SyslogUdpHandler;
+@@ -52,6 +53,14 @@
+ 
+     'channels' => [
+ 
++        'security' => [
++            'driver' => 'daily',
++            'path' => storage_path('logs/security.log'),
++            'level' => 'info',
++            'days' => (int) env('SECURITY_LOG_DAYS', 90),
++            'formatter' => JsonFormatter::class,
++        ],
++
+         'stack' => [
+             'driver' => 'stack',
+             'channels' => explode(',', (string) env('LOG_STACK', 'single')),
+diff --git a/config/security.php b/config/security.php
+new file mode 100644
+index 0000000..c0e9ca9
+--- /dev/null
++++ b/config/security.php
+@@ -0,0 +1,17 @@
++<?php
++
++return [
++    'hsts' => env('SECURITY_HSTS', 'max-age=31536000; includeSubDomains'),
++    'csp' => implode('; ', [
++        "default-src 'self'",
++        "script-src 'self'",
++        "style-src 'self'",
++        "img-src 'self' data:",
++        "font-src 'self'",
++        "connect-src 'self'",
++        "object-src 'none'",
++        "base-uri 'self'",
++        "form-action 'self'",
++        "frame-ancestors 'none'",
++    ]),
++];
+diff --git a/database/migrations/2026_12_28_000001_add_auth_columns_to_users_table.php b/database/migrations/2026_12_28_000001_add_auth_columns_to_users_table.php
+new file mode 100644
+index 0000000..9dbc38c
+--- /dev/null
++++ b/database/migrations/2026_12_28_000001_add_auth_columns_to_users_table.php
+@@ -0,0 +1,25 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        // Solo columnas con valor por defecto: laravel-clean comparte esta tabla.
++        Schema::table('users', function (Blueprint $table) {
++            $table->string('status', 20)->default('active');
++            $table->unsignedInteger('token_version')->default(1);
++            $table->timestamp('last_login_at')->nullable();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('users', function (Blueprint $table) {
++            $table->dropColumn(['status', 'token_version', 'last_login_at']);
++        });
++    }
++};
+diff --git a/database/migrations/2026_12_28_000002_create_auth_sessions_and_refresh_tokens_tables.php b/database/migrations/2026_12_28_000002_create_auth_sessions_and_refresh_tokens_tables.php
+new file mode 100644
+index 0000000..4ed72d8
+--- /dev/null
++++ b/database/migrations/2026_12_28_000002_create_auth_sessions_and_refresh_tokens_tables.php
+@@ -0,0 +1,42 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        // Se llama auth_sessions y NO sessions: `sessions` es la sesión HTTP de Laravel
++        // (SESSION_DRIVER=database), que aquí sigue en uso para CSRF, old() y mensajes flash.
++        Schema::create('auth_sessions', function (Blueprint $table) {
++            $table->uuid('id')->primary();
++            $table->foreignId('user_id')->constrained()->cascadeOnDelete();
++            $table->string('ip_address', 45)->nullable();
++            $table->string('user_agent', 500)->nullable();
++            $table->timestamp('last_used_at');
++            $table->timestamp('expires_at');
++            $table->timestamp('absolute_expires_at');
++            $table->timestamp('revoked_at')->nullable();
++            $table->string('revoked_reason', 50)->nullable();
++            $table->timestamps();
++            $table->index(['user_id', 'revoked_at']);
++        });
++
++        Schema::create('refresh_tokens', function (Blueprint $table) {
++            $table->uuid('id')->primary();
++            $table->foreignUuid('auth_session_id')->constrained('auth_sessions')->cascadeOnDelete();
++            $table->char('token_hash', 64)->unique();
++            $table->timestamp('expires_at')->index();
++            $table->timestamp('used_at')->nullable();
++            $table->timestamps();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('refresh_tokens');
++        Schema::dropIfExists('auth_sessions');
++    }
++};
+diff --git a/database/migrations/2026_12_28_000003_create_activity_log_table.php b/database/migrations/2026_12_28_000003_create_activity_log_table.php
+new file mode 100644
+index 0000000..d27cbf3
+--- /dev/null
++++ b/database/migrations/2026_12_28_000003_create_activity_log_table.php
+@@ -0,0 +1,33 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('activity_log', function (Blueprint $table) {
++            $table->id();
++            $table->string('log_name')->nullable()->index();
++            $table->text('description');
++            $table->nullableMorphs('subject'); // bigint: los modelos de este proyecto no usan UUID
++            $table->string('event')->nullable();
++            $table->nullableMorphs('causer');
++            $table->json('properties')->nullable();
++            $table->uuid('batch_uuid')->nullable();
++            // Sin FK: el historial debe sobrevivir a la limpieza de sesiones.
++            $table->uuid('session_id')->nullable()->index();
++            $table->string('ip_address', 45)->nullable();
++            $table->string('request_id', 64)->nullable()->index();
++            $table->timestamps();
++            $table->index('created_at');
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('activity_log');
++    }
++};
+diff --git a/phpunit.xml b/phpunit.xml
+index e7f0a48..4e1ca55 100644
+--- a/phpunit.xml
++++ b/phpunit.xml
+@@ -19,6 +19,7 @@
+     </source>
+     <php>
+         <env name="APP_ENV" value="testing"/>
++        <env name="JWT_SECRET" value="solo-para-tests-0123456789-0123456789"/>
+         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+         <env name="BCRYPT_ROUNDS" value="4"/>
+         <env name="BROADCAST_CONNECTION" value="null"/>
+diff --git a/resources/views/auth/login.blade.php b/resources/views/auth/login.blade.php
+new file mode 100644
+index 0000000..4a4a913
+--- /dev/null
++++ b/resources/views/auth/login.blade.php
+@@ -0,0 +1,4 @@
++@extends('layouts.app')
++@section('content')
++<form method="POST" action="{{ route('login.store') }}">@csrf<input name="email"><input name="password" type="password"><button>Entrar</button></form>
++@endsection
+diff --git a/routes/api.php b/routes/api.php
+new file mode 100644
+index 0000000..80c834d
+--- /dev/null
++++ b/routes/api.php
+@@ -0,0 +1,14 @@
++<?php
++
++use App\Http\Controllers\Api\V1\AuthController;
++use Illuminate\Support\Facades\Route;
++
++Route::prefix('v1')->name('api.v1.')->group(function () {
++    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('auth.login');
++
++    // jwt:api lee los tokens de cabeceras e ignora las cookies: sin cookies no hay CSRF.
++    Route::middleware(['jwt:api', 'throttle:api'])->group(function () {
++        Route::get('/auth/me', [AuthController::class, 'me'])->name('auth.me');
++        Route::post('/auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
++    });
++});
+diff --git a/routes/web.php b/routes/web.php
+index ebc2b9f..cf347f9 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -1,10 +1,15 @@
+ <?php
+ 
++use App\Http\Controllers\AuthController;
+ use App\Http\Controllers\ClientController;
+ use Illuminate\Support\Facades\Route;
+ 
+-Route::get('/', function () {
+-    return view('welcome');
+-});
++Route::redirect('/', '/clients');
++
++Route::get('/login', [AuthController::class, 'create'])->name('login');
++Route::post('/login', [AuthController::class, 'store'])->middleware('throttle:login')->name('login.store');
+ 
+-Route::resource('clients', ClientController::class);
++Route::middleware('jwt')->group(function () {
++    Route::post('/logout', [AuthController::class, 'destroy'])->name('logout');
++    Route::resource('clients', ClientController::class);
++});
+diff --git a/tests/Concerns/AuthenticatesWithJwt.php b/tests/Concerns/AuthenticatesWithJwt.php
+new file mode 100644
+index 0000000..15a5374
+--- /dev/null
++++ b/tests/Concerns/AuthenticatesWithJwt.php
+@@ -0,0 +1,24 @@
++<?php
++
++namespace Tests\Concerns;
++
++use App\Models\User;
++use App\Services\Auth\TokenPair;
++use App\Services\Auth\TokenService;
++use Illuminate\Http\Request;
++
++trait AuthenticatesWithJwt
++{
++    protected function signIn(?User $user = null): TokenPair
++    {
++        $pair = app(TokenService::class)->startSession($user ?? User::factory()->create(), Request::create('/'));
++        $this->useTokens($pair);
++
++        return $pair;
++    }
++
++    protected function useTokens(TokenPair $pair): void
++    {
++        $this->withCookies(['access_token' => $pair->accessToken, 'refresh_token' => $pair->refreshToken]);
++    }
++}
+diff --git a/tests/Feature/ClientTest.php b/tests/Feature/ClientTest.php
+index 381f1e8..6e80861 100644
+--- a/tests/Feature/ClientTest.php
++++ b/tests/Feature/ClientTest.php
+@@ -4,11 +4,18 @@
+ 
+ use App\Models\Client;
+ use Illuminate\Foundation\Testing\RefreshDatabase;
++use Tests\Concerns\AuthenticatesWithJwt;
+ use Tests\TestCase;
+ 
+ class ClientTest extends TestCase
+ {
+-    use RefreshDatabase;
++    use AuthenticatesWithJwt, RefreshDatabase;
++
++    protected function setUp(): void
++    {
++        parent::setUp();
++        $this->signIn();
++    }
+ 
+     public function test_index_lists_clients(): void
+     {
+diff --git a/tests/Feature/ExampleTest.php b/tests/Feature/ExampleTest.php
+index 8364a84..b22ef00 100644
+--- a/tests/Feature/ExampleTest.php
++++ b/tests/Feature/ExampleTest.php
+@@ -14,6 +14,6 @@ public function test_the_application_returns_a_successful_response(): void
+     {
+         $response = $this->get('/');
+ 
+-        $response->assertStatus(200);
++        $response->assertRedirect('/clients');
+     }
+ }
+diff --git a/tests/Feature/Security/ApiAuthTest.php b/tests/Feature/Security/ApiAuthTest.php
+new file mode 100644
+index 0000000..7bd7dd7
+--- /dev/null
++++ b/tests/Feature/Security/ApiAuthTest.php
+@@ -0,0 +1,75 @@
++<?php
++
++namespace Tests\Feature\Security;
++
++use App\Models\AuthSession;
++use App\Models\User;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Testing\TestResponse;
++use Tests\Concerns\AuthenticatesWithJwt;
++use Tests\TestCase;
++
++class ApiAuthTest extends TestCase
++{
++    use AuthenticatesWithJwt, RefreshDatabase;
++
++    private function login(): array
++    {
++        $user = User::factory()->create();
++
++        return $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'password'])
++            ->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json('data');
++    }
++
++    private function me(string $access, string $refresh = ''): TestResponse
++    {
++        return $this->getJson('/api/v1/auth/me', ['Authorization' => "Bearer {$access}", 'X-Refresh-Token' => $refresh]);
++    }
++
++    public function test_login_and_me_without_cookies(): void
++    {
++        $tokens = $this->login();
++        $response = $this->me($tokens['access_token'])->assertOk()->assertHeaderMissing('X-New-Access-Token');
++        $this->assertSame(['id', 'name', 'email'], array_keys($response->json('data')));
++        $this->assertSame([], $response->headers->getCookies());
++    }
++
++    public function test_expired_token_is_renewed_through_headers(): void
++    {
++        $tokens = $this->login();
++        $this->travel(16)->minutes();
++
++        $response = $this->me($tokens['access_token'], $tokens['refresh_token'])->assertOk();
++        $access = $response->headers->get('X-New-Access-Token');
++        $refresh = $response->headers->get('X-New-Refresh-Token');
++        $this->me($access, $refresh)->assertOk()->assertHeaderMissing('X-New-Access-Token');
++
++        $this->travel(21)->seconds();
++        $this->me($tokens['access_token'], $tokens['refresh_token'])->assertUnauthorized();
++        $this->assertSame('refresh_reuse', AuthSession::sole()->revoked_reason);
++    }
++
++    public function test_expired_token_without_refresh_is_rejected(): void
++    {
++        $tokens = $this->login();
++        $this->travel(16)->minutes();
++        $this->me($tokens['access_token'])->assertUnauthorized()->assertExactJson(['message' => 'No autenticado.']);
++    }
++
++    public function test_api_ignores_web_cookies(): void
++    {
++        $pair = $this->signIn();
++        $this->withCredentials()->withUnencryptedCookies(['access_token' => $pair->accessToken, 'refresh_token' => $pair->refreshToken])
++            ->postJson('/api/v1/auth/logout')->assertUnauthorized();
++        $this->assertNull(AuthSession::sole()->revoked_at);
++    }
++
++    public function test_logout_and_json_errors_without_accept_header(): void
++    {
++        $tokens = $this->login();
++        $this->postJson('/api/v1/auth/logout', [], ['Authorization' => "Bearer {$tokens['access_token']}"])->assertNoContent();
++        $this->me($tokens['access_token'], $tokens['refresh_token'])->assertUnauthorized();
++        $this->post('/api/v1/auth/login', [])->assertUnprocessable()->assertJsonValidationErrors(['email', 'password']);
++        $this->get('/api/v1/no-existe')->assertNotFound()->assertHeader('Content-Type', 'application/json');
++    }
++}
+diff --git a/tests/Feature/Security/JwtRenewalTest.php b/tests/Feature/Security/JwtRenewalTest.php
+new file mode 100644
+index 0000000..fa994d8
+--- /dev/null
++++ b/tests/Feature/Security/JwtRenewalTest.php
+@@ -0,0 +1,206 @@
++<?php
++
++namespace Tests\Feature\Security;
++
++use App\Models\Activity;
++use App\Models\AuthSession;
++use App\Models\Client;
++use App\Models\RefreshToken;
++use App\Models\User;
++use Firebase\JWT\JWT;
++use Illuminate\Foundation\Testing\RefreshDatabase;
++use Illuminate\Support\Facades\Route;
++use Tests\Concerns\AuthenticatesWithJwt;
++use Tests\TestCase;
++
++class JwtRenewalTest extends TestCase
++{
++    use AuthenticatesWithJwt, RefreshDatabase;
++
++    public function test_guest_is_redirected_without_revealing_whether_a_client_exists(): void
++    {
++        $client = Client::factory()->create();
++
++        $this->get("/clients/{$client->id}")->assertRedirect('/login');
++        $this->get('/clients/999999')->assertRedirect('/login');
++        $this->getJson('/clients')->assertUnauthorized();
++    }
++
++    public function test_login_sets_two_http_only_cookies(): void
++    {
++        $user = User::factory()->create();
++        $response = $this->post('/login', ['email' => $user->email, 'password' => 'password'])->assertRedirect('/clients');
++
++        foreach (['access_token', 'refresh_token'] as $name) {
++            $cookie = $response->getCookie($name);
++            $this->assertTrue($cookie->isHttpOnly());
++            $this->assertSame('lax', $cookie->getSameSite());
++        }
++    }
++
++    public function test_expired_access_token_is_renewed_in_the_same_request(): void
++    {
++        $pair = $this->signIn();
++        $this->travel(16)->minutes();
++
++        $response = $this->get('/clients')->assertOk();
++
++        $this->assertNotSame($pair->accessToken, $response->getCookie('access_token')->getValue());
++        $this->assertNotSame($pair->refreshToken, $response->getCookie('refresh_token')->getValue());
++        $this->assertDatabaseCount('auth_sessions', 1);
++    }
++
++    public function test_form_submitted_with_expired_access_token_is_not_lost(): void
++    {
++        $this->signIn();
++        $this->travel(16)->minutes();
++
++        $this->post('/clients', ['name' => 'Ana', 'email' => 'ana@example.com'])->assertRedirect();
++        $this->assertDatabaseHas('clients', ['email' => 'ana@example.com']);
++    }
++
++    public function test_renews_when_browser_already_dropped_the_access_cookie(): void
++    {
++        $pair = $this->signIn();
++        $this->defaultCookies = [];
++
++        $this->withCookies(['refresh_token' => $pair->refreshToken])->get('/clients')->assertOk()->assertCookie('access_token');
++    }
++
++    public function test_valid_access_token_does_not_rotate(): void
++    {
++        $this->signIn();
++        $this->get('/clients')->assertOk()->assertCookieMissing('refresh_token');
++    }
++
++    public function test_new_cookies_are_delivered_even_when_the_page_fails(): void
++    {
++        $this->signIn();
++        $this->travel(16)->minutes();
++        $this->get('/clients/999999')->assertNotFound()->assertCookie('refresh_token')->assertHeader('X-Frame-Options', 'DENY');
++    }
++
++    public function test_simultaneous_requests_receive_the_same_pair(): void
++    {
++        $this->signIn();
++        $this->travel(16)->minutes();
++
++        $first = $this->get('/clients')->getCookie('refresh_token')->getValue();
++        $second = $this->get('/clients')->assertOk()->getCookie('refresh_token')->getValue();
++
++        $this->assertSame($first, $second);
++        $this->assertSame(2, RefreshToken::count());
++    }
++
++    public function test_reusing_an_old_refresh_token_revokes_the_whole_session(): void
++    {
++        $old = $this->signIn();
++        $this->travel(16)->minutes();
++        $response = $this->get('/clients');
++        $fresh = ['access_token' => $response->getCookie('access_token')->getValue(), 'refresh_token' => $response->getCookie('refresh_token')->getValue()];
++
++        $this->travel(21)->seconds();
++        $this->useTokens($old);
++        $this->get('/clients')->assertRedirect('/login');
++
++        $this->assertSame('refresh_reuse', AuthSession::sole()->revoked_reason);
++        $this->withCookies($fresh)->get('/clients')->assertRedirect('/login');
++    }
++
++    public function test_logout_kills_a_copied_access_token_immediately(): void
++    {
++        $this->signIn();
++        $this->post('/logout')->assertRedirect('/login');
++        $this->get('/clients')->assertRedirect('/login');
++    }
++
++    public function test_token_version_and_inactive_user_are_rejected(): void
++    {
++        $user = User::factory()->create();
++        $this->signIn($user);
++        $user->increment('token_version');
++        $this->get('/clients')->assertRedirect('/login');
++
++        $this->signIn($user->fresh());
++        $this->get('/clients')->assertOk();
++        $user->forceFill(['status' => 'inactive'])->save();
++        $this->get('/clients')->assertRedirect('/login');
++    }
++
++    public function test_forged_or_foreign_tokens_are_rejected_and_not_renewed(): void
++    {
++        $pair = $this->signIn();
++        $claims = ['iss' => 'otro', 'aud' => 'otro', 'exp' => now()->addHour()->timestamp, 'sub' => '1'];
++
++        foreach ([str_repeat('x', 40), config('jwt.secret')] as $secret) {
++            $this->withCookies(['access_token' => JWT::encode($claims, $secret, 'HS256')])->get('/clients')->assertRedirect('/login');
++        }
++        $this->assertNull(RefreshToken::sole()->used_at);
++    }
++
++    public function test_session_has_an_absolute_limit(): void
++    {
++        $this->signIn();
++        for ($day = 0; $day < 30; $day += 6) {
++            $this->travel(6)->days();
++            $response = $this->get('/clients');
++            if ($response->isRedirect()) {
++                break;
++            }
++            $this->withCookies(['access_token' => $response->getCookie('access_token')->getValue(), 'refresh_token' => $response->getCookie('refresh_token')->getValue()]);
++        }
++        $this->assertSame(24, $day);
++        $response->assertRedirect('/login');
++    }
++
++    public function test_there_is_no_refresh_endpoint(): void
++    {
++        foreach (Route::getRoutes() as $route) {
++            $this->assertStringNotContainsString('refresh', $route->uri());
++        }
++    }
++
++    public function test_audit_records_who_what_where_and_is_immutable(): void
++    {
++        $user = User::factory()->create();
++        $pair = $this->signIn($user);
++        $this->withHeader('X-Request-Id', 'prueba-12345678');
++
++        $this->post('/clients', ['name' => 'Ana', 'email' => 'ana@example.com']);
++        $client = Client::sole();
++        $this->put("/clients/{$client->id}", ['name' => 'Ana María', 'email' => 'ana@example.com']);
++        $this->delete("/clients/{$client->id}");
++
++        $this->assertSame(['created', 'updated', 'deleted'], Activity::orderBy('id')->pluck('event')->all());
++        $update = Activity::where('event', 'updated')->sole();
++        $this->assertSame(['name' => 'Ana María'], $update->properties['attributes']);
++        $this->assertSame(['name' => 'Ana'], $update->properties['old']);
++        $this->assertSame('client', $update->subject_type);
++        $this->assertTrue($update->causer->is($user));
++        $this->assertSame($pair->sessionId, $update->session_id);
++        $this->assertSame('prueba-12345678', $update->request_id);
++        $this->assertSame('127.0.0.1', $update->ip_address);
++
++        $this->expectException(\LogicException::class);
++        $update->delete();
++    }
++
++    public function test_request_id_and_headers(): void
++    {
++        foreach (["abcdefgh\n", 'corto', str_repeat('a', 65), 'con espacio 123'] as $bad) {
++            $this->assertNotSame($bad, $this->get('/login', ['X-Request-Id' => $bad])->headers->get('X-Request-Id'));
++        }
++        $this->get('/login')->assertHeader('Content-Security-Policy')->assertHeader('X-Content-Type-Options', 'nosniff')->assertHeaderMissing('Strict-Transport-Security');
++    }
++
++    public function test_login_is_limited_per_account_across_ips(): void
++    {
++        for ($i = 1; $i <= 15; $i++) {
++            $this->withServerVariables(['REMOTE_ADDR' => "10.0.0.{$i}"])->post('/login', ['email' => 'a@b.com', 'password' => 'mala-clave-xyz'])->assertSessionHasErrors('email');
++        }
++        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.99'])->post('/login', ['email' => 'a@b.com', 'password' => 'x'])->assertTooManyRequests();
++        $log = file_get_contents(collect(glob(storage_path('logs/security-*.log')))->last());
++        $this->assertStringContainsString('login_failed', $log);
++        $this->assertStringNotContainsString('mala-clave-xyz', $log);
++    }
++}
