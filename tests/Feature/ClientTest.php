@@ -4,11 +4,18 @@ namespace Tests\Feature;
 
 use App\Models\Client;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\AuthenticatesWithJwt;
 use Tests\TestCase;
 
 class ClientTest extends TestCase
 {
-    use RefreshDatabase;
+    use AuthenticatesWithJwt, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->signIn();
+    }
 
     public function test_index_lists_clients(): void
     {

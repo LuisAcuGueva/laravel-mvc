@@ -13,6 +13,12 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    public const STATUS_ACTIVE = 'active';
+
+    public const STATUS_INACTIVE = 'inactive';
+
+    protected $attributes = ['status' => self::STATUS_ACTIVE, 'token_version' => 1];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -44,6 +50,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'token_version' => 'integer',
+            'last_login_at' => 'datetime',
         ];
     }
 }

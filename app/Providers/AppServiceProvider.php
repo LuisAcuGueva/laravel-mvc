@@ -2,23 +2,44 @@
 
 namespace App\Providers;
 
+use App\Models\Client;
+use App\Models\User;
+use App\Services\Auth\TokenService;
+use App\Support\Audit\AuditContext;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 
 class AppServiceProvider extends ServiceProvider
 {
-    /**
-     * Register any application services.
-     */
     public function register(): void
     {
-        //
+        $this->app->scoped(AuditContext::class);
     }
 
-    /**
-     * Bootstrap any application services.
-     */
     public function boot(): void
     {
-        //
+        // La auditoría guarda 'client' y no App\Models\Client: sobrevive a un cambio de namespace.
+        Relation::enforceMorphMap(['client' => Client::class, 'user' => User::class]);
+
+        RateLimiter::for('login', function (Request $request): array {
+            $email = Str::lower(trim($request->string('email')->toString()));
+
+            return [
+                Limit::perMinute(5)->by("login:both:{$email}|{$request->ip()}"),
+                Limit::perHour(15)->by("login:email:{$email}"),
+                Limit::perMinute(30)->by("login:ip:{$request->ip()}"),
+            ];
+        });
+
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: $request->ip()));
+
+        // Falla al desplegar y no en el primer login. En consola no: rompería composer install.
+        if ($this->app->isProduction() && ! $this->app->runningInConsole()) {
+            $this->app->make(TokenService::class);
+        }
     }
 }
