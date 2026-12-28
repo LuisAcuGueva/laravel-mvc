@@ -8,6 +8,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Symfony\Component\HttpFoundation\Response;
@@ -42,6 +43,22 @@ return Application::configure(basePath: dirname(__DIR__))
                 return back()
                     ->withInput($request->except(['_token', 'password', 'password_confirmation', 'current_password']))
                     ->with('status', 'La página había caducado. Revisa los datos y vuelve a enviarlos.');
+            }
+
+            // Los mensajes del framework para estos estados vienen en inglés.
+            $message = match ($response->getStatusCode()) {
+                401 => 'No autenticado.',
+                403 => 'No tienes permiso para realizar esta acción.',
+                404 => 'No encontrado.',
+                405 => 'Método no permitido.',
+                429 => 'Demasiados intentos. Espera un momento.',
+                500 => config('app.debug') ? null : 'Ocurrió un error.',
+                503 => 'Servicio no disponible.',
+                default => null,
+            };
+
+            if ($message !== null && $response instanceof JsonResponse) {
+                $response->setData(['message' => $message]);
             }
 
             return $response;
