@@ -24,7 +24,7 @@ class LoginService
             'password' => ['required', 'string', 'max:255'],
         ]);
 
-        $user = User::where('email', $data['email'])->first();
+        $user = User::where('email', Str::lower($data['email']))->first();
 
         // Siempre se comprueba un hash: el tiempo de respuesta no revela si el email existe.
         $hash = $user->password ?? $this->dummyHash();

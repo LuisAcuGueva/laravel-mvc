@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class UpdateClientRequest extends FormRequest
@@ -14,6 +15,14 @@ class UpdateClientRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    /** El correo se compara como se guarda, o `unique` dejaría pasar un duplicado. */
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => Str::lower($this->input('email'))]);
+        }
     }
 
     /**

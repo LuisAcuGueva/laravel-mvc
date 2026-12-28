@@ -5,9 +5,11 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Services\Auth\TokenService;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Str;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Permission\Traits\HasRoles;
@@ -94,5 +96,11 @@ class User extends Authenticatable
             'token_version' => 'integer',
             'last_login_at' => 'datetime',
         ];
+    }
+
+    /** En minúsculas: SQLite y PostgreSQL distinguen mayúsculas al comparar. */
+    protected function email(): Attribute
+    {
+        return Attribute::set(fn (?string $value): ?string => $value === null ? null : Str::lower($value));
     }
 }

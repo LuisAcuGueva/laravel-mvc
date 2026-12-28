@@ -31,7 +31,9 @@ class AppServiceProvider extends ServiceProvider
         Relation::enforceMorphMap(['client' => Client::class, 'user' => User::class]);
 
         RateLimiter::for('login', function (Request $request): array {
-            $email = Str::lower(trim($request->string('email')->toString()));
+            // Aún sin validar: puede llegar como lista.
+            $email = $request->input('email');
+            $email = is_string($email) ? Str::lower(trim($email)) : '';
 
             return [
                 Limit::perMinute(5)->by("login:both:{$email}|{$request->ip()}"),

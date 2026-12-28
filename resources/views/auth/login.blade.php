@@ -9,7 +9,7 @@
             @csrf
             <div class="field">
                 <label for="email">Email</label>
-                <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" required autofocus>
+                <input id="email" name="email" type="email" value="{{ is_string(old('email')) ? old('email') : '' }}" autocomplete="username" required autofocus>
                 @error('email')<div class="error">{{ $message }}</div>@enderror
             </div>
             <div class="field">
