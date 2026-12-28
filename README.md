@@ -1,155 +1,151 @@
-# laravel-mvc
+# ipdnsac-back
 
-CRUD de **clientes** (`clients`) en Laravel 12 con la arquitectura MVC clásica: modelo Eloquent, controlador resource, Form Requests, paginación y vistas Blade.
+Base del back de ipdnsac en Laravel 12: web con vistas Blade y API `/api/v1`, con autenticación JWT, roles y
+permisos, auditoría y cabeceras de seguridad. El negocio de ejemplo es un CRUD de clientes.
 
-Es la versión "directa" del ejemplo. Su gemelo `laravel-clean` implementa el mismo CRUD con Clean Architecture, para poder comparar ambas organizaciones.
+Todavía **no está conectado a las tablas del sistema actual** (`tb_usuario`, clientes, etc.): usa sus propias
+tablas en una base de desarrollo.
 
 ## Requisitos
 
-- PHP 8.2 o superior (probado con 8.3, extensión `pdo_pgsql` habilitada)
+- PHP 8.3 o superior, con `pdo_mysql`, y `pdo_sqlite` para los tests
 - Composer
-- Docker y Docker Compose v2
+- MySQL 8 (en desarrollo, el de Laragon). Más adelante se migrará a PostgreSQL.
+- Node solo para `npm audit`: las vistas no necesitan compilar nada
 
 ## Inicio rápido
 
-```bash
-git clone <url-del-repositorio> laravel-mvc
-cd laravel-mvc
+Crea primero una base vacía llamada `ipdnsac`. **No apuntes este proyecto a la base del sistema actual.**
 
-cp .env.example .env          # solo la primera vez
+```bash
 composer install
-php artisan key:generate      # solo si APP_KEY está vacío
+cp .env.example .env               # solo la primera vez
+php artisan key:generate
+openssl rand -base64 48            # pega el resultado en JWT_SECRET del .env
 
-docker compose up -d          # levanta PostgreSQL (ver "Base de datos")
 php artisan migrate
-php artisan db:seed --class=ClientSeeder   # opcional: 10 clientes de prueba
-
-php artisan serve --port=8001
+php artisan db:seed                # roles; fuera de producción, además datos de prueba
+php artisan serve
 ```
 
-Abre http://localhost:8001/clients.
+Abre http://localhost:8000. Con los datos de prueba se entra con `test@example.com` / `password` (solo local).
 
-## Base de datos
+Para crear un administrador real: `php artisan user:create-admin`.
 
-La base PostgreSQL está definida en `docker-compose.yml` de este proyecto. **`laravel-clean` declara el mismo contenedor**, así que ambos proyectos usan una sola base, `laravel_shared`.
+## Roles y permisos
 
-- El archivo usa `name: laravel-shared-db`. Compose trata los dos proyectos como uno solo: levantar uno u otro reutiliza el mismo contenedor `laravel_pg`.
-- Los valores salen de `.env`. Los dos `.env` deben tener las mismas credenciales de base de datos; si no coinciden, Compose recrea el contenedor.
-- Los valores por defecto (`secret`, etc.) son solo para desarrollo local. **No los reutilices en otro entorno.**
+Se definen en `config/access.php`. La matriz es **provisional** hasta revisar las reglas del sistema actual.
 
-| Parámetro | Valor de desarrollo |
-|-----------|---------------------|
-| Host | `127.0.0.1` |
-| Puerto | `5432` |
-| Base | `laravel_shared` |
-| Usuario | `laravel` |
-| Contraseña | `secret` |
+| Rol | Ver clientes | Crear y editar | Eliminar | Auditoría |
+|---|---|---|---|---|
+| admin, gerencia | Sí | Sí | Sí | Sí |
+| jefatura, asesor, vendedor | Sí | Sí | No | No |
+| contabilidad | Sí | No | No | No |
+| auditor | Sí | No | No | Sí |
 
-Comandos útiles:
-
-```bash
-docker compose ps                      # estado del contenedor
-docker compose logs -f postgres        # logs
-docker compose down                    # detiene (conserva los datos)
-docker compose down -v                 # detiene y BORRA los datos
-docker exec -it laravel_pg psql -U laravel -d laravel_shared   # consola SQL
-```
-
-> **Importante:** como ambos proyectos comparten la tabla `migrations`, la migración `2026_10_05_000000_create_clients_table.php` debe existir con el mismo nombre y esquema en los dos. Si la cambias en uno, cámbiala en el otro.
+Después de editar el archivo: `php artisan db:seed --class=RolesAndPermissionsSeeder`. Los roles de un usuario
+se cambian con `App\Services\Auth\RoleService`, que lo deja auditado.
 
 ## Rutas
 
-Generadas con `Route::resource('clients', ClientController::class)`:
+| Web | Para qué | Permiso |
+|---|---|---|
+| `/login`, `POST /logout` | Sesión | — |
+| `/clients…` | CRUD de clientes | `clients.view`, `create`, `update`, `delete` |
+| `/audit`, `/audit/{id}` | Consulta de auditoría | `audit.view` |
+| `/account/password` | Cambiar contraseña | sesión |
+| `/account/devices` | Ver y cerrar sesiones propias | sesión |
 
-| Método | URI | Nombre | Acción |
-|--------|-----|--------|--------|
-| GET | `/clients` | `clients.index` | Listado paginado (10 por página, más recientes primero) |
-| GET | `/clients/create` | `clients.create` | Formulario de alta |
-| POST | `/clients` | `clients.store` | Crear cliente |
-| GET | `/clients/{client}` | `clients.show` | Detalle |
-| GET | `/clients/{client}/edit` | `clients.edit` | Formulario de edición |
-| PUT/PATCH | `/clients/{client}` | `clients.update` | Actualizar cliente |
-| DELETE | `/clients/{client}` | `clients.destroy` | Eliminar (soft delete) |
+La API está documentada en [`docs/api/openapi.json`](docs/api/openapi.json) y
+[`docs/api/contrato-movil.md`](docs/api/contrato-movil.md). Listado completo: `php artisan route:list`.
 
-`/` muestra la página de bienvenida por defecto de Laravel.
+## Tablas
 
-## Modelo de datos
-
-Tabla `clients`:
-
-| Columna | Tipo | Reglas |
-|---------|------|--------|
-| `id` | bigint, PK | autoincremental |
-| `name` | varchar(255) | obligatorio |
-| `email` | varchar(255) | obligatorio, formato email, **único** |
-| `phone` | varchar(30) | opcional |
-| `address` | varchar(255) | opcional |
-| `created_at`, `updated_at` | timestamp | automáticos |
-| `deleted_at` | timestamp | soft delete |
+| Tabla | Contenido |
+|---|---|
+| `users` | Usuarios, con `status`, `token_version` y `last_login_at` |
+| `auth_sessions`, `refresh_tokens` | Dispositivos con sesión iniciada; del refresh token solo se guarda el hash |
+| `sessions` | Sesión HTTP de Laravel (CSRF y mensajes). No autentica. |
+| `activity_log` | Auditoría: quién, qué, valores, sesión, IP y petición |
+| `roles`, `permissions` y sus pivotes | spatie/laravel-permission |
+| `clients` | Clientes de ejemplo, con borrado lógico |
+| `cache`, `jobs` y afines | Infraestructura de Laravel |
 
 ## Estructura
 
 ```
 app/
+├── Console/Commands/        # user:create-admin, auth:prune
 ├── Http/
-│   ├── Controllers/ClientController.php   # CRUD: valida, persiste, redirige
-│   └── Requests/
-│       ├── StoreClientRequest.php         # reglas de alta (email único)
-│       └── UpdateClientRequest.php        # reglas de edición (ignora el propio email)
-└── Models/Client.php                      # Eloquent, SoftDeletes
-database/
-├── factories/ClientFactory.php
-├── migrations/2026_10_05_000000_create_clients_table.php
-└── seeders/ClientSeeder.php
-resources/views/
-├── layouts/app.blade.php                  # layout común y mensajes flash
-└── clients/                               # index, create, edit, show, _form
-routes/web.php
-tests/Feature/ClientTest.php
-docker-compose.yml                         # PostgreSQL compartido
+│   ├── Controllers/         # web; Api/V1 para la API
+│   ├── Middleware/          # JwtAuthenticate, SecurityHeaders, EnsureRequestId
+│   ├── Requests/            # la validación, compartida por web y API
+│   └── Resources/           # campos que salen por la API
+├── Models/
+├── Services/Auth/           # login, tokens, cuenta y roles: la lógica común
+└── Support/                 # auditoría, errores de la API, log de seguridad
+config/{access,jwt,cors}.php
+docs/{api,seguridad}/
+public/{css,js}/             # estáticos propios, compatibles con la CSP
 ```
 
-## Guía de estudio
+## Decisiones de seguridad
 
-Orden sugerido para entender el flujo de una petición. Cada paso dice qué mirar.
+- **Un núcleo, dos transportes.** La web usa cookies HttpOnly (con CSRF); la API usa cabeceras e ignora las cookies.
+- **La renovación ocurre dentro del middleware.** No hay ruta de refresh. Access token de 15 min; la sesión
+  caduca a los 7 días sin uso y siempre a los 30.
+- **Cada refresh token sirve una vez.** Hay 20 s de margen para peticiones simultáneas; si reaparece después,
+  se revoca la sesión entera.
+- **El JWT solo identifica.** Roles, permisos y estado de la sesión se comprueban en la base en cada petición.
+- **Cambiar la contraseña o desactivar un usuario cierra sus sesiones**, siempre que se guarde a través del modelo.
+- **La auditoría no se modifica desde la aplicación** y se conserva 365 días. Quien acceda directamente a la base
+  sí puede alterarla.
+- **CSP sin `unsafe-inline`:** no añadas estilos ni scripts en línea en las vistas.
+- **Límites:** login 5/min por correo e IP, 15/h por correo (permite a un tercero bloquear una cuenta conocida)
+  y 30/min por IP; cambio de contraseña 5/min; API 120/min por usuario.
 
-1. **`routes/web.php`**: una sola línea, `Route::resource`. Ver qué rutas genera con `php artisan route:list`.
-2. **`app/Http/Controllers/ClientController.php`**: cada método es corto. Fijarse en que recibe `Client $client` ya resuelto (route model binding) y en `paginate(10)` del listado.
-3. **`app/Http/Requests/StoreClientRequest.php`** y **`UpdateClientRequest.php`**: la validación vive aquí, no en el controlador. Comparar la regla `unique` de cada uno.
-4. **`app/Models/Client.php`**: `$fillable` controla la asignación masiva; `SoftDeletes` cambia qué hace `delete()`.
-5. **`database/migrations/…create_clients_table.php`**: el esquema real de la tabla.
-6. **`resources/views/clients/`**: `_form.blade.php` se reutiliza en alta y edición; `layouts/app.blade.php` muestra los mensajes flash.
-7. **`tests/Feature/ClientTest.php`**: cada test describe una historia de usuario. Ejecutar con `php artisan test`.
+Al escribir código: modifica los datos a través de los modelos (`query()->update()`, `DB::table()` e `insert()`
+no se auditan), registra en `enforceMorphMap` cada modelo auditado y protege cada ruta nueva: un test falla si
+no tiene `jwt` y `permission:*`.
 
-Preguntas para discutir:
-- ¿Por qué la validación de email único está en el Form Request y no en el modelo?
-- ¿Qué pasa con el email de un cliente borrado con soft delete? ¿Por qué?
-- ¿Qué cambiaría si el listado no pudiera usar `paginate()` de Eloquent?
+## Tareas programadas
 
-Ejercicios propuestos:
-- Agregar un filtro por nombre en el listado (`?search=`).
-- Agregar un test que verifique que el email se guarda en minúsculas (hoy no lo hace).
-- Mostrar el rango de la página actual ("Mostrando 11 a 20 de 25") usando los métodos del paginador.
+`auth:prune` (tokens vencidos y sesiones terminadas hace más de 90 días) y `activitylog:clean` corren a diario.
+El servidor debe ejecutar `php artisan schedule:run` cada minuto (cron o Programador de tareas).
 
-## Decisiones de diseño
+## Lista de producción
 
-- **Route model binding**: el controlador recibe directamente `Client $client`; si no existe, Laravel responde 404.
-- **Validación en Form Requests**, no en el controlador. La regla `unique:clients,email` en update usa `Rule::unique(...)->ignore($this->route('client'))` para permitir conservar el mismo email.
-- **Soft delete**: `destroy` no borra la fila. Un email de un cliente eliminado sigue ocupado, porque el índice único de la base también lo incluye.
-- **Paginación ordenada por `id`** (no por `created_at`): las fechas pueden empatar y eso haría inestable la paginación.
-- **Flash messages**: cada acción redirige con `status` y el layout lo muestra.
-- **Vistas con CSS inline**: no requiere compilar assets con Vite.
+- [ ] `APP_ENV=production` y `APP_DEBUG=false`.
+- [ ] HTTPS y `SESSION_SECURE_COOKIE=true`.
+- [ ] `JWT_SECRET` propio de ese entorno y distinto de `APP_KEY`.
+- [ ] Base de datos propia, con un usuario que no sea `root` y con contraseña, sin acceso desde internet.
+- [ ] La raíz web es `public/`, nunca la carpeta del proyecto (quedaría expuesto el `.env`).
+- [ ] `expose_php=Off` en PHP y `server_tokens off` en nginx.
+- [ ] Si hay proxy o balanceador, `trustProxies` **solo con sus IP reales**, en `bootstrap/app.php`:
+      `$middleware->trustProxies(at: ['10.0.0.10']);`. Sin eso no se emite HSTS y la auditoría guarda la IP del
+      proxy. Con `'*'`, cualquiera puede falsificar su IP.
+- [ ] Cabeceras de seguridad para los archivos de `public/` configuradas en el servidor web: no pasan por Laravel.
+- [ ] No añadir `preload` a HSTS sin confirmar que todos los subdominios usan HTTPS: revertirlo tarda meses.
+- [ ] `schedule:run` programado.
+- [ ] `php artisan migrate --force` y `php artisan db:seed --force` (en producción solo crea roles).
+- [ ] Los proxies y registros no guardan `Authorization`, `X-Refresh-Token` ni `X-New-*`.
 
-## Tests
+## Tests y CI
 
 ```bash
-php artisan test
+php artisan test          # SQLite en memoria: no toca la base de desarrollo
+vendor/bin/pint --test
+composer audit
+npm audit
 ```
 
-Los tests usan SQLite en memoria (ver `phpunit.xml`), así que **no tocan la base compartida de PostgreSQL**. `ClientTest` cubre listado y paginación, alta, validaciones, email duplicado, edición, detalle, 404 implícito y soft delete.
+GitHub Actions (`.github/workflows/ci.yml`) ejecuta lo mismo en cada cambio y cada lunes.
 
-## Estilo
+`docker-compose.yml` levanta PostgreSQL, solo accesible en local. Hoy no se usa.
 
-```bash
-vendor/bin/pint
-```
+## Pendiente
+
+- Conectar con las tablas del sistema actual. Hay un primer intento con `tb_usuario` en la rama
+  `feature/conexion-tb-usuario`, anterior a las fases 4 a 7.
+- Ajustar la matriz de roles y convertir en permisos las validaciones por id de usuario del sistema actual.
+- Gestión de usuarios (alta, roles, desactivación y recuperación de contraseña).
