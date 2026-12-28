@@ -18,6 +18,8 @@
     @auth
         <div class="actions">
             <span>{{ auth()->user()->name }}</span>
+            <a href="{{ route('account.devices.index') }}">Mis dispositivos</a>
+            <a href="{{ route('account.password.edit') }}">Contraseña</a>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
                 <button class="btn btn-secondary" type="submit">Salir</button>

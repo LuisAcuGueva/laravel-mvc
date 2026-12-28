@@ -14,6 +14,8 @@ class AuditLabels
         'login' => 'Ingreso',
         'logout' => 'Salida',
         'roles_updated' => 'Cambio de roles',
+        'password_changed' => 'Cambio de contraseña',
+        'sessions_revoked' => 'Cierre de sesiones',
     ];
 
     private const SUBJECTS = ['client' => 'Cliente', 'user' => 'Usuario'];

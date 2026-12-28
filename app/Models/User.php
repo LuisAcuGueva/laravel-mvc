@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Services\Auth\TokenService;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -21,6 +22,33 @@ class User extends Authenticatable
     public const STATUS_INACTIVE = 'inactive';
 
     protected $attributes = ['status' => self::STATUS_ACTIVE, 'token_version' => 1];
+
+    /**
+     * Cambiar la contraseña o desactivar al usuario invalida sus tokens y cierra sus sesiones,
+     * se haga desde donde se haga (siempre que se guarde a través del modelo).
+     */
+    protected static function booted(): void
+    {
+        static::updating(function (User $user): void {
+            if ($user->endsSessions()) {
+                $user->token_version++;
+            }
+        });
+
+        static::updated(function (User $user): void {
+            if ($user->wasChanged('password') || $user->wasChanged('status') && $user->status !== self::STATUS_ACTIVE) {
+                app(TokenService::class)->revokeAllSessions(
+                    $user,
+                    $user->wasChanged('password') ? 'password_changed' : 'user_deactivated',
+                );
+            }
+        });
+    }
+
+    private function endsSessions(): bool
+    {
+        return $this->isDirty('password') || $this->isDirty('status') && $this->status !== self::STATUS_ACTIVE;
+    }
 
     /** Lista cerrada: la contraseña y los tokens nunca deben llegar a la auditoría. */
     public function getActivitylogOptions(): LogOptions

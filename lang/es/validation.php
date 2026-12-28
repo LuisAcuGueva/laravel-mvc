@@ -162,6 +162,7 @@ return [
         'address' => 'dirección',
         'password' => 'contraseña',
         'current_password' => 'contraseña actual',
+        'password_confirmation' => 'confirmación de la contraseña',
         'user' => 'usuario',
         'event' => 'acción',
         'subject_type' => 'entidad',

@@ -40,6 +40,9 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        // Frena a quien tenga una sesión robada y quiera adivinar la contraseña actual.
+        RateLimiter::for('password', fn (Request $request) => Limit::perMinute(5)->by('password:'.$request->user()?->id));
+
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: $request->ip()));
 
         // Falla al desplegar y no en el primer login. En consola no: rompería composer install.

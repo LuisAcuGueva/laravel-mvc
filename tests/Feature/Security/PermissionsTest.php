@@ -22,6 +22,9 @@ class PermissionsTest extends TestCase
     private const EXCEPTIONS = [
         'GET /', 'GET up',
         'GET login', 'POST login', 'POST logout',
+        // Cuenta propia: cada usuario solo alcanza lo suyo.
+        'GET account/password', 'PUT account/password', 'GET account/devices',
+        'DELETE account/devices', 'DELETE account/devices/{session}',
         'POST api/v1/auth/login', 'GET api/v1/auth/me', 'POST api/v1/auth/logout',
     ];
 

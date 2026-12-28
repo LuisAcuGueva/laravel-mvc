@@ -52,8 +52,8 @@
                 @foreach ($fields as $field)
                     <tr>
                         <td>{{ $field }}</td>
-                        <td>{{ AuditLabels::value($old[$field] ?? null) }}</td>
-                        <td>{{ AuditLabels::value($new[$field] ?? null) }}</td>
+                        <td class="wrap">{{ AuditLabels::value($old[$field] ?? null) }}</td>
+                        <td class="wrap">{{ AuditLabels::value($new[$field] ?? null) }}</td>
                     </tr>
                 @endforeach
                 </tbody>

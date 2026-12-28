@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +27,12 @@ class AuthSession extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** La misma regla que isActive(), para consultas. */
+    public function scopeActive(Builder $query): void
+    {
+        $query->whereNull('revoked_at')->where('expires_at', '>', now())->where('absolute_expires_at', '>', now());
     }
 
     public function isActive(): bool
