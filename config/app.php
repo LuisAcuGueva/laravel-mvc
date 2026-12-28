@@ -67,6 +67,9 @@ return [
 
     'timezone' => 'UTC',
 
+    // La base guarda UTC; las pantallas muestran y filtran en esta zona.
+    'display_timezone' => env('APP_DISPLAY_TIMEZONE', 'America/Lima'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration

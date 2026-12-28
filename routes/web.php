@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AuditController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ClientController;
 use Illuminate\Support\Facades\Route;
@@ -16,4 +17,9 @@ Route::middleware('jwt')->group(function () {
         ->middlewareFor(['create', 'store'], 'permission:clients.create')
         ->middlewareFor(['edit', 'update'], 'permission:clients.update')
         ->middlewareFor('destroy', 'permission:clients.delete');
+
+    Route::middleware('permission:audit.view')->group(function () {
+        Route::get('/audit', [AuditController::class, 'index'])->name('audit.index');
+        Route::get('/audit/{activity}', [AuditController::class, 'show'])->whereNumber('activity')->name('audit.show');
+    });
 });

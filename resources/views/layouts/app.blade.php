@@ -9,7 +9,12 @@
 </head>
 <body>
 <header>
-    <a href="{{ route('clients.index') }}">Clientes</a>
+    <nav>
+        <a href="{{ route('clients.index') }}">Clientes</a>
+        @can('audit.view')
+            <a href="{{ route('audit.index') }}">Auditoría</a>
+        @endcan
+    </nav>
     @auth
         <div class="actions">
             <span>{{ auth()->user()->name }}</span>

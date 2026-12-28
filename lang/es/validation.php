@@ -162,5 +162,12 @@ return [
         'address' => 'dirección',
         'password' => 'contraseña',
         'current_password' => 'contraseña actual',
+        'user' => 'usuario',
+        'event' => 'acción',
+        'subject_type' => 'entidad',
+        'subject_id' => 'id de entidad',
+        'session' => 'sesión',
+        'from' => 'desde',
+        'to' => 'hasta',
     ],
 ];

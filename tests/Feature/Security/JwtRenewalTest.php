@@ -171,7 +171,7 @@ class JwtRenewalTest extends TestCase
         $this->put("/clients/{$client->id}", ['name' => 'Ana María', 'email' => 'ana@example.com']);
         $this->delete("/clients/{$client->id}");
 
-        $this->assertSame(['created', 'updated', 'deleted'], Activity::orderBy('id')->pluck('event')->all());
+        $this->assertSame(['created', 'updated', 'deleted'], Activity::where('subject_type', 'client')->orderBy('id')->pluck('event')->all());
         $update = Activity::where('event', 'updated')->sole();
         $this->assertSame(['name' => 'Ana María'], $update->properties['attributes']);
         $this->assertSame(['name' => 'Ana'], $update->properties['old']);

@@ -17,7 +17,7 @@
             <dd>{{ $client->address ?? '—' }}</dd>
 
             <dt>Creado</dt>
-            <dd>{{ $client->created_at->format('d/m/Y H:i') }}</dd>
+            <dd>{{ $client->created_at->timezone(config('app.display_timezone'))->format('d/m/Y H:i') }}</dd>
         </dl>
 
         <div class="actions detail-actions">
@@ -25,6 +25,9 @@
                 <a class="btn" href="{{ route('clients.edit', $client) }}">Editar</a>
             @endcan
             <a class="btn btn-secondary" href="{{ route('clients.index') }}">Volver</a>
+            @can('audit.view')
+                <a class="btn btn-secondary" href="{{ route('audit.index', ['subject_type' => 'client', 'subject_id' => $client->id]) }}">Ver historial</a>
+            @endcan
 
             @can('clients.delete')
                 <form method="POST" action="{{ route('clients.destroy', $client) }}"
